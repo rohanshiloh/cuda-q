@@ -242,6 +242,7 @@ mjx-container svg{max-width:100%}
 /* cuda-q: note colours, footnotes at the foot of each part, diagrams */
 #licence{--bar:var(--rose);background:var(--rose-t)!important}
 #rule{--bar:var(--sage);background:var(--sage-t)!important}
+#design-c{--bar:var(--euc);background:var(--euc-t)!important}
 #status{--bar:var(--apricot);background:var(--apricot-t)!important}
 #fp64{--bar:var(--lav);background:var(--lav-t)!important}
 #serverless{--bar:var(--euc);background:var(--euc-t)!important}
@@ -1266,13 +1267,17 @@ q)\t g:.cu.call[c;`path.lives;(hx;`sb;20;7;1000000)]  <span class="c">/ the card
   </figure>
 
   <p>Two things decide whether Design B works, and both are quick to find out on the pod. First, whether peachq runs the papers' q: <code>pf.q</code>'s filter, <code>path.q</code>'s lives, the <code>upd</code> of a subscriber. Second, how it reaches the GPU: if it can load a C library with <code>2:</code>, <code>cu.so</code> loads unchanged and talks to <code>cudad</code> on loopback; if it cannot, <code>cudad</code> can listen for kdb IPC itself and peachq reaches it with <code>hopen</code>. Either way the connector, the ops and the handles are the same; only the client moves.</p>
+  <div id="design-c" class="shard-note">
+    <div class="note-title">Design C: No Daemon at All</div>
+    <p>Q1's second result reopens the design this document started by ruling out. peachq loads libraries built against KX's <code>k.h</code>, and on the pod it runs on Linux beside the card. So a library that calls CUDA directly, the ops of <code>daemon/ops/</code> linked into one <code>.so</code> with <code>k.h</code> on the outside, can load into the peachq process itself: no socket, no daemon, handles as plain device pointers in the q session. The Mac's tickerplant still publishes over kdb IPC, one way. Design A remains the one for q code that only KDB-X runs; Design C is the shortest path for code that peachq runs.</p>
+  </div>
 
   <div class="lab" id="lab-q1">
     <div class="notes">
       <h3><span class="n">Q1</span>Does It Run the Papers?</h3>
       <div class="where">Run on the <span class="tag tany">POD</span></div>
       <p>Build peachq on the pod, load <code>pf.q</code> and <code>models.q</code>, run Chapter Six's filter on seed 42, and compare its log-likelihood with the KDB-X run on the Mac. Then <code>path.q</code>'s lives. Note every function that fails and why.</p>
-      <p class="notice"><b>First result, on the Mac (peachq 0.94).</b> <code>pf.q</code> and <code>models.q</code> load. On draws made in KDB-X 5.0, saved with <code>set</code> and read back by peachq with <code>get</code>, <code>.pf.llz</code> on <code>.svb</code> gives −13.293818284303622 in KDB-X and −13.293818284303621 in peachq: they differ in the seventeenth significant digit, about one unit in the last place, after 250 steps of 500 particles with an <code>exp</code>, a <code>log</code> and a resample each. So peachq reads KDB-X's binary files and runs Chapter Six's filter to within rounding. Still to record: <code>path.q</code>, a subscriber's <code>upd</code>, and whether <code>2:</code> loads a C library.</p>
+      <p class="notice"><b>First result, on the Mac (peachq 0.94).</b> <code>pf.q</code> and <code>models.q</code> load. On draws made in KDB-X 5.0, saved with <code>set</code> and read back by peachq with <code>get</code>, <code>.pf.llz</code> on <code>.svb</code> gives −13.293818284303622 in KDB-X and −13.293818284303621 in peachq: they differ in the seventeenth significant digit, about one unit in the last place, after 250 steps of 500 particles with an <code>exp</code>, a <code>log</code> and a resample each. So peachq reads KDB-X's binary files and runs Chapter Six's filter to within rounding. And <code>2:</code> works with KX's C API: <code>test/two.c</code>, two functions built against KX's <code>k.h</code> with Apple clang, loads in both KDB-X and peachq and returns <code>42</code> and <code>6.5</code> in each, so peachq provides <code>kj</code>, <code>kf</code>, <code>krr</code> and the K object layout that <code>cu.so</code> relies on. Still to record: <code>path.q</code> and a subscriber's <code>upd</code>.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre data-lang="sh">cd /workspace &amp;&amp; git clone https://github.com/peachq-org/peachq.git
