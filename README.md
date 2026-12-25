@@ -1,6 +1,6 @@
 # cuda-q
 
-**Particles on Rented Silicon** — a CUDA connector for q/kdb+, and resample-move on a GPU you rent by the hour.
+**Particles in Flight** — a CUDA connector for q/kdb+, and resample-move on a rented GPU.
 A companion to [MCMC Chapter Six: Latent States, Online](https://rohanshiloh.github.io/mcmc-particle/).
 
 rohanshiloh@outlook.com
