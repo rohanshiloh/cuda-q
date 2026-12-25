@@ -1,6 +1,6 @@
 # cuda-q
 
-**General-Purpose GPU Compute from q/KDB+** — one wire, many kernels: a CUDA connector on a GPU you rent by the hour.
+**General-Purpose GPU Compute from q/KDB+** — Monte Carlo, linear algebra and particle filters on a GPU.
 A companion to the MCMC, Weights and Risk papers.
 
 rohanshiloh@outlook.com
