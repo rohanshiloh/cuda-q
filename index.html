@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Particles in Flight</title>
+<title>General-Purpose GPU Compute from q/KDB+</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;1,500;1,600&family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: one sheet with wide margins. Overview (diagram + tables) → Run it (two columns) → Benchmarks → Labs (notes left, commands right) → Production → References */
@@ -275,7 +275,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
 </style>
 <div class="sheet">
 <header>
-  <div class="titleblock"><div class="kicker">One Wire, Many Kernels — a Companion to the MCMC, Weights and Risk Papers</div><h1>Particles in Flight<span class="subtitle">A General CUDA Connector for <span style="font-variant-caps:normal;font-feature-settings:normal">q/KDB+</span>, on a GPU You Rent by the Hour</span></h1><div class="byline">rohanshiloh@outlook.com</div></div>
+  <div class="titleblock"><div class="kicker">A Companion to the MCMC, Weights and Risk Papers</div><h1>General-Purpose GPU Compute from <span style="font-variant-caps:normal;font-feature-settings:normal">q/KDB+</span><span class="subtitle">One Wire, Many Kernels: a CUDA Connector on a GPU You Rent by the Hour</span></h1><div class="byline">rohanshiloh@outlook.com</div></div>
   <div class="meta">KDB-X Community Edition · macOS<br>Runpod pod · RTX 4090 → A100<br>~/Code/cuda-q<br>CUDA · FP64 · Philox<br><button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Theme: auto</button></div>
 </header>
 
@@ -288,7 +288,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   <div><h4><a href="#source">The Connector</a></h4><ol><li><a href="#src-tree">The Tree</a></li><li><a href="#src-cuq">cu.q</a></li><li><a href="#src-c">c/cu.c</a></li><li><a href="#src-d">daemon/cudad.cu</a></li><li><a href="#src-add">Adding an Op</a></li></ol></div>
   <div><h4><a href="#blocks">The Building Blocks</a></h4><ol><li><a href="#lab-k1"><span class="tn">K1</span>Put, Get, Nothing</a></li><li><a href="#lab-k2"><span class="tn">K2</span>Philox Normals</a></li><li><a href="#lab-k3"><span class="tn">K3</span>mmu</a></li><li><a href="#lab-k4"><span class="tn">K4</span>Batched Cholesky</a></li></ol></div>
   <div><h4><a href="#run">Run It</a></h4><ol><li><a href="#step-01"><span class="tn">01</span>Account and Connector</a></li><li><a href="#step-02"><span class="tn">02</span>Create the Pod</a></li><li><a href="#step-03"><span class="tn">03</span>Build the Daemon</a></li><li><a href="#step-04"><span class="tn">04</span>The Tunnel</a></li><li><a href="#step-05"><span class="tn">05</span>Build cu.so</a></li><li><a href="#step-06"><span class="tn">06</span>First Calls from q</a></li><li><a href="#step-07"><span class="tn">07</span>Stop the Pod</a></li></ol></div>
-  <div class="toc-labs"><h4><a href="#part1">I · The Filter, Live</a></h4><ol><li><a href="#part1"><span class="tn">≡</span>Model and Sampler</a></li><li><a href="#lab-a1"><span class="tn">A1</span>Same Draws, Same Answer</a></li><li><a href="#lab-a2"><span class="tn">A2</span>Resampling in a Block</a></li><li><a href="#lab-a3"><span class="tn">A3</span>The Move Is Invariant</a></li><li><a href="#lab-a4"><span class="tn">A4</span>Warm MH against RM</a></li><li><a href="#lab-a5"><span class="tn">A5</span>Live, Behind the Chain</a></li></ol></div>
+  <div class="toc-labs"><h4><a href="#part1">I · Particles in Flight</a></h4><ol><li><a href="#part1"><span class="tn">≡</span>Model and Sampler</a></li><li><a href="#lab-a1"><span class="tn">A1</span>Same Draws, Same Answer</a></li><li><a href="#lab-a2"><span class="tn">A2</span>Resampling in a Block</a></li><li><a href="#lab-a3"><span class="tn">A3</span>The Move Is Invariant</a></li><li><a href="#lab-a4"><span class="tn">A4</span>Warm MH against RM</a></li><li><a href="#lab-a5"><span class="tn">A5</span>Live, Behind the Chain</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#part2">II · Monte Carlo VaR</a></h4><ol><li><a href="#part2"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-v1"><span class="tn">V1</span>q's Normals, q's Strips</a></li><li><a href="#lab-v2"><span class="tn">V2</span>The Crossover</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#part3">III · Exposure Paths</a></h4><ol><li><a href="#part3"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-x1"><span class="tn">X1</span>The Same 2,000 Paths</a></li><li><a href="#lab-x2"><span class="tn">X2</span>A Million Paths</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#part4">IV · A Million Lives</a></h4><ol><li><a href="#part4"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-p1"><span class="tn">P1</span>The Same Lives</a></li><li><a href="#lab-p2"><span class="tn">P2</span>When the Bands Settle</a></li></ol></div>
@@ -694,7 +694,7 @@ q).cu.close c</pre></div></div>
 
 <!-- ───────────── PART I ───────────── -->
 <section class="part annot" id="part1">
-  <h2>Part I — The Filter, Live</h2>
+  <h2>Part I — Particles in Flight</h2>
   <p class="lead"><span class="mnote"><b>Companion.</b> <code>pf.q</code>, <code>models.q</code> and <code>rt.q</code> in <a href="https://rohanshiloh.github.io/mcmc-particle/">mcmc-particle</a> are the reference. Every result here is checked against them on the same draws.</span>Chapter Six keeps a particle cloud for every symbol and runs a bootstrap step on each print, on the q thread. This part moves the clouds onto the card as one handle, and runs one tick of <b>resample-move</b> for every symbol that printed in one kernel: propagate, weigh, resample, then a few Metropolis–Hastings steps to refresh the survivors. Of the four tasks it is the only live one, and the only one whose state must stay on the card between calls; it exercises every part of the connector.</p>
 
   <h3 id="p1-batch"><span class="n">1</span>Is MCMC Always Batch?</h3>

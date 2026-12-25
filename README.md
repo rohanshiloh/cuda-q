@@ -1,7 +1,7 @@
 # cuda-q
 
-**Particles in Flight** — a general CUDA connector for q/kdb+, on a GPU you rent by the hour.
-One wire, many kernels: a companion to the MCMC, Weights and Risk papers.
+**General-Purpose GPU Compute from q/KDB+** — one wire, many kernels: a CUDA connector on a GPU you rent by the hour.
+A companion to the MCMC, Weights and Risk papers.
 
 rohanshiloh@outlook.com
 
@@ -15,7 +15,7 @@ new kernel and one line of q.
 | Part | Task | Checked against |
 |---|---|---|
 | — | building blocks: put/get/free, Philox normals, mmu, batched Cholesky | q's `mmu`, `.var.chol` |
-| I | the particle filter, live, resample-move for every symbol | `mcmc-particle`'s `.pf.step`, `rt.q` |
+| I | Particles in Flight: the particle filter, live, resample-move for every symbol | `mcmc-particle`'s `.pf.step`, `rt.q` |
 | II | Monte Carlo VaR | `var-agg`'s `.var.mc` |
 | III | xVA exposure paths | `xva-ccr`'s `.xva.sim`, `.xva.expo` |
 | IV | a million bootstrap lives | `path-sequence-risk`'s `.path.lives` |
