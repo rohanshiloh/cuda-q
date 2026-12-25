@@ -1,0 +1,1100 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Particles on Rented Silicon</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;1,500;1,600&family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one sheet with wide margins. Overview (diagram + tables) → Run it (two columns) → Benchmarks → Labs (notes left, commands right) → Production → References */
+:root{
+  --bg:#eceff3; --sheet:#ffffff; --fg:#18212b; --muted:#5f6c7a; --line:#dfe4ea;
+  --accent:#1d5c9e; --s0:#1d5c9e; --s1:#9a3a8a; --sh:#18808a; --sig:#b5651d;
+  --s0-bg:#eef4fb; --s1-bg:#f8eef6; --code-bg:#f2f5f8; --ok:#1e7a4c; --ok-bg:#e3f3ea; --bad:#b3261e; --bad-bg:#fbe9e7;
+  --display:"EB Garamond","Hoefler Text",Baskerville,Georgia,serif;
+  --sans:"Schibsted Grotesk",-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1319; --sheet:#161d26; --fg:#e3e8ee; --muted:#93a0b0; --line:#28323e;
+  --accent:#7aaeea; --s0:#7aaeea; --s1:#d88bcb; --sh:#5cc4cc; --sig:#e3a15e;
+  --s0-bg:#18263a; --s1-bg:#2a1b29; --code-bg:#10161d; --ok:#5ccf95; --ok-bg:#163326; --bad:#f2867c; --bad-bg:#3a1c1a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1319; --sheet:#161d26; --fg:#e3e8ee; --muted:#93a0b0; --line:#28323e;
+  --accent:#7aaeea; --s0:#7aaeea; --s1:#d88bcb; --sh:#5cc4cc; --sig:#e3a15e;
+  --s0-bg:#18263a; --s1-bg:#2a1b29; --code-bg:#10161d; --ok:#5ccf95; --ok-bg:#163326; --bad:#f2867c; --bad-bg:#3a1c1a; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px}
+.sheet{max-width:1080px;margin:0 auto;background:var(--sheet);border:1px solid var(--line);border-radius:4px;
+  padding:48px 60px 44px;display:flex;flex-direction:column;gap:34px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:18px}
+h1{font-family:var(--display);font-style:italic;font-weight:600;font-size:60px;line-height:1;margin:0;letter-spacing:-.01em}
+.meta{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right}
+.abstract{font-family:var(--display);font-size:18px;line-height:1.5;max-width:74ch;margin:-12px 0 0}
+.part{display:flex;flex-direction:column;gap:18px}
+.part>h2{font-family:var(--display);font-style:italic;font-weight:600;font-size:30px;margin:0;border-bottom:1px solid var(--line);padding-bottom:6px;text-wrap:balance}
+h3{font-family:var(--display);font-style:italic;font-weight:500;font-size:22px;margin:0;display:flex;gap:10px;align-items:baseline}
+h3 .n{font-family:var(--mono);font-style:normal;font-size:12px;font-weight:500;color:var(--accent);letter-spacing:.04em}
+p{margin:0;color:var(--muted)}
+p.lead{color:var(--fg);max-width:78ch}
+b{color:var(--fg);font-weight:600}
+code{font-family:var(--mono);font-size:.86em}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px 48px}
+.col,.step{display:flex;flex-direction:column;gap:10px;min-width:0}
+.col{gap:24px}
+.code{position:relative;background:var(--code-bg);border:1px solid var(--line);border-radius:4px;min-width:0}
+.code pre{margin:0;padding:10px 64px 10px 12px;overflow-x:auto;font-family:var(--mono);font-size:12px;line-height:1.65}
+.code pre.tall{max-height:360px}
+.code button{position:absolute;top:6px;right:6px;font:500 10.5px var(--sans);letter-spacing:.06em;text-transform:uppercase;
+  background:var(--sheet);color:var(--accent);border:1px solid var(--line);border-radius:3px;padding:2px 7px;cursor:pointer}
+.code button:focus-visible,summary:focus-visible{outline:2px solid var(--accent)}
+.c{color:var(--muted)}
+tr.expl td{background:color-mix(in srgb,var(--s1) 10%,transparent)}
+.charts .fig svg{min-width:300px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:22px 32px;margin:12px 0}.charts figure{margin:0;min-width:0}
+.code .k{color:var(--s0);font-weight:600}.code .y{color:var(--s1)}.code .s{color:var(--ok)}.code .d{color:var(--sig)}.code .z{color:var(--sh)}.code .p{color:var(--muted)}
+details summary{cursor:pointer;color:var(--accent);font-size:12.5px;font-weight:500}
+details[open] summary{margin-bottom:8px}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+th{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
+td.p{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--accent)}
+figure{margin:0;min-width:0;display:flex;flex-direction:column;gap:10px}
+.fig{overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:720px;height:auto;color:var(--fg)}
+.fig svg.strip{min-width:480px}
+.fig svg.card{min-width:420px}
+figcaption{font-size:12.5px;color:var(--muted);max-width:90ch}
+.shard-note{background:var(--s0-bg);border-left:3px solid var(--s0);padding:14px 18px;display:flex;flex-direction:column;gap:6px;border-radius:0 4px 4px 0}
+.shard-note p{color:var(--fg)}
+.lab{display:grid;grid-template-columns:300px 1fr;gap:16px 36px;padding-top:20px;border-top:1px solid var(--line)}
+.lab:first-of-type{border-top:0;padding-top:0}
+.notes{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cmds{display:flex;flex-direction:column;gap:10px;min-width:0}
+.where{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.where .tag{text-transform:none;letter-spacing:0;padding:1px 6px}
+.notice{font-size:13px;color:var(--fg);border-left:2px solid var(--ok);padding-left:10px}
+.warn{font-size:13px;color:var(--fg);border-left:2px solid var(--sig);padding-left:10px}
+ol.seq{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;color:var(--fg);font-size:13px}
+ol.seq li::marker{font-family:var(--mono);color:var(--accent);font-size:11px}
+.span{grid-column:1/-1}
+.tree td{white-space:normal}
+.tree td:first-child{font-family:var(--mono);font-size:12px;white-space:nowrap;color:var(--fg)}
+.tree td .g{color:var(--muted)}
+.tag{font-family:var(--mono);font-size:11px;font-weight:500;padding:2px 6px;text-align:center;border-radius:3px;height:fit-content;border:1px solid currentColor}
+.t0{color:var(--s0)} .t1{color:var(--s1)} .tsh{color:var(--sh)} .tsig{color:var(--sig)} .tany{color:var(--muted)}
+.tradeoffs{display:flex;flex-direction:column;gap:12px}
+.tradeoffs h4{font-family:var(--display);font-style:italic;font-weight:600;font-size:19px;margin:0}
+.tradeoffs ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;color:var(--fg)}
+.tradeoffs li span{display:block;color:var(--muted);font-size:12.5px}
+.to-good,.to-bad{gap:10px!important;padding:14px 18px;border-radius:4px}
+.notes a{color:var(--accent)}
+.beyond td{white-space:normal;min-width:120px}
+.beyond td:first-child{font-weight:600;white-space:nowrap;min-width:0}
+.chip{font-family:var(--mono);font-size:10.5px;padding:1px 7px;border-radius:9px}
+.chip.yes{background:var(--ok-bg);color:var(--ok)} .chip.no{background:var(--code-bg);color:var(--muted);border:1px solid var(--line)}
+.logmodes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.logmodes>div{background:var(--code-bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.logmodes h4{margin:0;font-family:var(--mono);font-size:12px;color:var(--accent);font-weight:500;letter-spacing:.04em}
+.logmodes pre{margin:0;font-family:var(--mono);font-size:11.5px;line-height:1.5;color:var(--fg);overflow-x:auto}
+.logmodes p{font-size:12px}
+.step .lead a,.notes a{color:var(--accent)}
+@media (max-width:860px){.logmodes{grid-template-columns:1fr}}
+.toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:20px 28px;border:1px solid var(--line);border-radius:4px;padding:18px 22px;background:var(--code-bg)}
+.toc h4{margin:0 0 6px;font-family:var(--display);font-style:italic;font-weight:600;font-size:18px}
+.toc h4 a{color:var(--fg);text-decoration:none}
+.toc ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.toc li a{color:var(--muted);text-decoration:none;font-size:12.5px;display:flex;gap:8px;line-height:1.4}
+.toc li a:hover,.toc li a:focus-visible{color:var(--accent);text-decoration:underline}
+.toc .tn{font-family:var(--mono);font-size:11px;color:var(--accent);min-width:22px;flex:none;padding-top:1px}
+[id]{scroll-margin-top:16px}
+@media (max-width:860px){.toc{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){.toc{grid-template-columns:1fr}}
+:root{--s0-strong:#1d5c9e;--sig-strong:#9c5414;--sh-strong:#146d76;--ok-strong:#1e7a4c;--bad-strong:#b3261e;--on-strong:#ffffff}
+.shard-note{--bar:var(--s0-strong);border-left:3px solid var(--bar)!important;overflow:hidden}
+.note-title{margin:-14px -18px 6px;padding:8px 18px;background:var(--bar);color:var(--on-strong);font-family:var(--display);font-style:italic;font-weight:600;font-size:19px;line-height:1.2;letter-spacing:.005em}
+.note-title code{color:var(--on-strong)}
+h1,.part>h2,h3,h4,.toc h4,.note-title,.tradeoffs h4,.logmodes h4{font-variant-caps:small-caps;font-feature-settings:"smcp" 1,"c2sc" 0;font-style:normal!important;letter-spacing:.035em}
+h1{letter-spacing:.02em}
+svg text[font-style="italic"]{font-variant-caps:small-caps;font-style:normal;letter-spacing:.03em}
+h3 .n,.logmodes h4{font-variant-caps:normal;font-feature-settings:normal;letter-spacing:.04em}
+:root{--sage:#5f7a5c;--rose:#a35d6a;--lav:#6d6597;--apricot:#a3653a;--euc:#4d7775;--mauve:#7e5a7e;--sage-t:#eef2ec;--rose-t:#f7ecee;--lav-t:#efedf6;--apricot-t:#f8efe6;--euc-t:#eaf2f1;--mauve-t:#f4ecf3;}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sage-t:#1d251c;--rose-t:#2b1d21;--lav-t:#221f2e;--apricot-t:#2c2219;--euc-t:#1a2625;--mauve-t:#271d27;}}
+:root[data-theme="dark"]{--sage-t:#1d251c;--rose-t:#2b1d21;--lav-t:#221f2e;--apricot-t:#2c2219;--euc-t:#1a2625;--mauve-t:#271d27;}
+#chained-note{--bar:var(--lav);background:var(--lav-t)!important}
+#signed-bps{--bar:var(--apricot);background:var(--apricot-t)!important}
+#internalise{--bar:var(--euc);background:var(--euc-t)!important}
+#bookstate{--bar:var(--mauve);background:var(--mauve-t)!important}
+#inband{--bar:var(--rose);background:var(--rose-t)!important}
+.to-good{background:var(--sage-t)!important;border-left:3px solid var(--sage)!important} .to-good h4{color:var(--sage)}
+.to-bad{background:var(--rose-t)!important;border-left:3px solid var(--rose)!important} .to-bad h4{color:var(--rose)}
+.to-good,.to-bad{display:flex;flex-direction:column}
+.to-good h4,.to-bad h4{margin:0 0 2px;font-family:var(--display);font-size:17px}
+.titleblock{display:flex;flex-direction:column;gap:6px}
+.kicker{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.trilogy{font-size:13.5px;color:var(--muted);max-width:640px}
+.trilogy b{color:var(--fg)}
+.trilogy a,.mnote a,footer a{color:var(--accent)}
+.byline{font-family:var(--mono);font-size:13px;color:var(--muted);letter-spacing:.02em;user-select:all}
+.sheet{hyphens:auto;-webkit-hyphens:auto}
+.abstract,p,li,figcaption{text-align:justify;text-justify:inter-word}
+.toc li,td p,.byline,.meta{text-align:left}
+h1 .subtitle{display:block;font-size:.34em;margin-top:10px;color:var(--muted);letter-spacing:.04em;font-style:italic}
+footer{border-top:1px solid var(--line);padding-top:14px;font-size:12.5px;color:var(--muted)}
+footer .ok{color:var(--ok);font-weight:600}
+@media (max-width:860px){.cols,.lab{grid-template-columns:1fr}.sheet{padding:28px 20px}.meta{text-align:left}h1{font-size:42px}}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:16px 32px}
+.rule{display:flex;gap:14px;align-items:flex-start}
+.rule h4{margin:0 0 4px;font-family:var(--display);font-size:19px;font-weight:600}
+.rule p{margin:0}
+.rn{font-family:var(--display);font-size:30px;line-height:.95;color:var(--accent);min-width:34px;font-weight:600;font-variant-numeric:tabular-nums}
+.refs{display:flex;flex-direction:column;gap:14px}
+.refitem{display:grid;grid-template-columns:150px 1fr;gap:6px 18px;align-items:baseline}
+.refitem .rtag{font-family:var(--mono);font-size:11px;color:var(--accent);text-transform:uppercase;letter-spacing:.05em}
+.refitem a{color:var(--fg);border-bottom:1px solid var(--line);text-decoration:none;word-break:break-word}
+.refitem a:hover{border-bottom-color:var(--accent)}
+.refitem p{font-size:12.5px;margin-top:3px}
+@media (max-width:620px){.refitem{grid-template-columns:1fr}}
+.meta a{color:var(--accent);text-decoration:none;border-bottom:1px solid currentColor}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:16px;height:0;border-top-width:2px;border-top-style:solid;display:inline-block}
+.wide td{white-space:normal;vertical-align:top}
+.wide td:first-child{font-weight:600;white-space:nowrap}
+.wide code{font-size:11.5px;white-space:nowrap}
+.gloss{font-size:12px} .gloss th,.gloss td{padding:5px 7px}
+.gloss td:first-child{white-space:normal}
+.gloss td:nth-child(1){min-width:96px;width:11%} .gloss td:nth-child(2){min-width:170px;width:24%}
+.gloss td:nth-child(3){min-width:130px;width:18%} .gloss td:nth-child(4){min-width:150px;width:21%}
+.gloss td:nth-child(5){min-width:170px;width:26%}
+.gloss code{font-size:11px}
+.cheat{font-size:12px} .cheat th,.cheat td{padding:5px 7px}
+.cheat td:nth-child(1){min-width:104px;width:14%} .cheat td:nth-child(2){min-width:180px;width:27%}
+.cheat td:nth-child(3){min-width:140px;width:21%} .cheat td:nth-child(4){min-width:112px;width:16%}
+.cheat td:nth-child(5){min-width:140px;width:22%}
+.cheat td:nth-child(2){font-family:var(--mono);font-size:11.5px;color:var(--accent)}
+#nbbo{--bar:var(--rose);background:var(--rose-t)!important}
+.mistakes{display:grid;grid-template-columns:1fr 1fr;gap:16px 32px}
+.mistake{display:flex;gap:12px;align-items:flex-start}
+.mistake h4{margin:0 0 3px;font-family:var(--display);font-size:16.5px;font-weight:600;color:var(--rose)}
+.mistake p{margin:0;font-size:12.5px}
+.mistake .mn{font-family:var(--mono);font-size:12px;color:var(--rose);min-width:20px;flex:none;padding-top:3px;
+  font-variant-numeric:tabular-nums}
+@media (max-width:860px){.mistakes,.rules{grid-template-columns:1fr}}
+.companion{font-size:12.5px;color:var(--muted);border-left:2px solid var(--lav);padding-left:10px;max-width:640px}
+.companion a{color:var(--accent)}
+code,pre,th,h1,h2,h3,h4,.byline,.meta,.toc{hyphens:none;-webkit-hyphens:none}
+.themebtn,.expandbtn{font:inherit;font-size:11.5px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:4px;padding:2px 8px;cursor:pointer}
+.themebtn:hover,.expandbtn:hover{color:var(--fg);border-color:var(--muted)}
+.themebtn:focus-visible,.expandbtn:focus-visible,.totop:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.expandbtn{margin:0 0 10px}
+.totop{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:5;font-size:11.5px;
+  color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:5px 11px;text-decoration:none;opacity:.9}
+.totop:hover{color:var(--fg)}
+@media print{.totop,.themebtn,.expandbtn,.copy{display:none!important}body{background:#fff}.sheet{border:0;box-shadow:none;max-width:none;margin:0;padding:0}
+  details.srcfile>.body{display:block}section{break-inside:auto}figure,.lab,.shard-note{break-inside:avoid}}
+/* source file panes */
+.srcfiles{display:flex;flex-direction:column;gap:10px}
+.srcfile{border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--sheet)}
+.srcfile>summary{list-style:none;cursor:pointer;padding:11px 14px;display:flex;gap:12px;align-items:baseline;color:var(--fg);font-size:13px}
+.srcfile>summary::-webkit-details-marker{display:none}
+.srcfile>summary::before{content:"▸";color:var(--muted);font-size:10px;flex:none;transform:translateY(-1px)}
+.srcfile[open]>summary::before{content:"▾"}
+.srcfile[open]>summary{border-bottom:1px solid var(--line)}
+.srcfile summary .fn{font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:600;flex:none}
+.srcfile summary .role{color:var(--muted);min-width:0}
+.srcfile summary .lc{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--muted);flex:none}
+.srcfile .body{padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--code-bg)}
+.srcfile .desc{font-size:12.5px;color:var(--muted)}
+.srcfile .code{background:var(--sheet)}
+.srcfile .code pre{max-height:460px;overflow:auto}
+/* formulas (MathJax SVG) */
+.eq{color:var(--fg);overflow-x:auto;min-width:0}
+mjx-container{color:var(--fg)}
+mjx-container svg{max-width:100%}
+.formulas{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+.fxrow{display:grid;grid-template-columns:1.1fr 1fr;gap:4px 26px;align-items:center;border-top:1px solid var(--line);padding-top:12px}
+.fxrow:first-child{border-top:0;padding-top:0}
+.fxrow .lbl{grid-column:1/-1;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.fxrow .eq{min-width:0}
+.fxrow .code{min-width:0}
+@media (max-width:720px){.fxrow{grid-template-columns:1fr}}
+/* tufte-style margin notes */
+.annot>p,.annot>.lead,.annot>h3{max-width:640px}
+.mnote{float:right;clear:right;width:244px;margin:2px -300px 15px 0;font-family:var(--sans);font-size:11px;line-height:1.5;color:var(--muted);border-left:2px solid var(--line);padding-left:12px;text-align:left}
+.mnote b{color:var(--fg)}
+.annot figure{clear:both}
+@media (max-width:1180px){.annot>p,.annot>.lead,.annot>h3{max-width:none}
+  .mnote{float:right;clear:right;width:min(46%,260px);margin:4px 0 10px 20px;padding:9px 13px;border-left:3px solid var(--accent);background:var(--code-bg);border-radius:0 4px 4px 0;font-size:12px}}
+@media (max-width:560px){.annot .mnote{float:none;width:auto;margin:11px 0}}
+</style>
+<style>
+/* Weights in Motion: sub-headings 1.1 … 1.7, and equations with labelled terms */
+.part h5.bar{font-family:var(--sans);font-size:15.5px;font-weight:600;margin:22px 0 6px;color:var(--fg);clear:none}.part h5.bar .n{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--accent);margin-right:9px;font-weight:500}
+.part h4.sub{font-family:var(--display);font-variant-caps:small-caps;letter-spacing:.03em;font-weight:600;font-size:19px;margin:22px 0 6px;color:var(--fg)}
+.part h4.sub .n{font-family:"JetBrains Mono",monospace;font-variant-caps:normal;font-size:13px;color:var(--accent);margin-right:10px;letter-spacing:0}
+.eqfig{position:relative;margin:14px 0 22px;color:var(--fg)}
+.eqlabels{display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:0;font-family:"Schibsted Grotesk",sans-serif;font-size:15px;color:var(--fg)}
+.eql{white-space:nowrap;position:relative}
+.eql i{display:inline-block;width:15px;height:15px;border-radius:50%;background:var(--c);opacity:.55;border:1.2px solid var(--fg);margin-left:7px;vertical-align:-2px}
+.eqmath{font-size:1.75em;padding:30px 0;overflow-x:auto;overflow-y:hidden}
+.eqmath svg rect[fill]{fill-opacity:.24}
+.eqarrows{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+</style>
+<style>
+/* cuda-q: note colours, footnotes at the foot of each part, diagrams */
+#licence{--bar:var(--rose);background:var(--rose-t)!important}
+#status{--bar:var(--apricot);background:var(--apricot-t)!important}
+#fp64{--bar:var(--lav);background:var(--lav-t)!important}
+#serverless{--bar:var(--euc);background:var(--euc-t)!important}
+#pr-state{--bar:var(--mauve);background:var(--mauve-t)!important}
+.code pre[data-lang] .c{color:var(--muted)}
+.part h4.sub{font-family:var(--display);font-variant-caps:small-caps;letter-spacing:.03em;font-weight:600;font-size:19px;margin:22px 0 6px;color:var(--fg)}
+.part h4.sub .n{font-family:"JetBrains Mono",monospace;font-variant-caps:normal;font-size:13px;color:var(--accent);margin-right:10px;letter-spacing:0}
+/* LaTeX-style footnotes: a short rule, then small numbered notes, at the foot of the part they belong to */
+sup.fnr{font-size:.72em;line-height:0}
+sup.fnr a{color:var(--accent);text-decoration:none;font-family:var(--mono);padding:0 1px}
+.fns{clear:both;margin-top:8px;font-size:11.5px;line-height:1.5;color:var(--muted)}
+.fns::before{content:"";display:block;width:32%;max-width:260px;border-top:1px solid var(--muted);margin-bottom:8px;opacity:.7}
+.fns ol{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.fns li{display:grid;grid-template-columns:22px 1fr;gap:4px;text-align:justify}
+.fns li .fnn{font-family:var(--mono);color:var(--accent);font-size:10.5px;padding-top:1px}
+.fns li a.back{color:var(--accent);text-decoration:none;margin-left:4px}
+.fns code{font-size:.92em}
+.fns li:target{background:var(--s0-bg);border-radius:3px}
+/* the "what runs on the pod" menu */
+.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px 22px}
+.menu>div{border:1px solid var(--line);border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--sheet)}
+.menu h4{margin:0;font-family:var(--display);font-variant-caps:small-caps;letter-spacing:.03em;font-weight:600;font-size:18px;color:var(--fg)}
+.menu .from{font-family:var(--mono);font-size:11px;color:var(--accent)}
+.menu p{font-size:12.5px}
+.menu .fit{font-size:11.5px;color:var(--fg)}
+.sheet a{color:var(--accent)}
+td.pend{color:var(--muted);font-family:var(--mono)}
+svg .lbl{font-family:var(--sans);font-size:13px;fill:currentColor}
+svg .sm{font-family:var(--sans);font-size:11px;fill:var(--muted)}
+svg .mono{font-family:var(--mono);font-size:11px;fill:currentColor}
+svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentColor;font-variant-caps:small-caps;letter-spacing:.03em}
+</style>
+<div class="sheet">
+<header>
+  <div class="titleblock"><div class="kicker">A Companion to MCMC Chapter Six — Latent States, Online</div><h1>Particles on Rented Silicon<span class="subtitle">A CUDA Connector for <span style="font-variant-caps:normal;font-feature-settings:normal">q/KDB+</span>, and Resample-Move on a GPU You Rent by the Hour</span></h1><div class="byline">rohanshiloh@outlook.com</div></div>
+  <div class="meta">KDB-X Community Edition · macOS<br>Runpod pod · RTX 4090 → A100<br>~/Code/cuda-q<br>CUDA · FP64 · Philox<br><button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Theme: auto</button></div>
+</header>
+
+<p class="abstract">Chapter Six ran a particle filter for every symbol behind a tickerplant, in q, on one core. This document moves the particles onto a GPU without moving q. The q process stays on a Mac, where its licence lives; it loads a small compiled library with <code>2:</code>, and that library streams each tick's returns down an SSH tunnel to a daemon on a rented NVIDIA card. The daemon keeps every symbol's cloud of particles resident in GPU memory and runs one tick of resample-move for all of them at once: propagate, weigh, resample, then a few Metropolis–Hastings steps to refresh the survivors. Only the returns go down and six numbers per symbol come back. KX's own GPU module does not do this: it accelerates qSQL on a GPU in the same machine as q, and says nothing about rented ones. The design is complete; the numbers are not yet measured, and every table that will hold one says so.</p>
+
+<nav class="toc" id="contents" aria-label="Contents">
+  <div><h4><a href="#intro">Why a GPU Behind a Tickerplant</a></h4><ol><li><a href="#intro-six"><span class="tn">1</span>Where Chapter Six Stops</a></li><li><a href="#intro-batch"><span class="tn">2</span>Is MCMC Always Batch?</a></li><li><a href="#intro-kx"><span class="tn">3</span>Where KX Stops</a></li><li><a href="#licence"><span class="tn">4</span>q Stays Home</a></li><li><a href="#status"><span class="tn">5</span>What Is Measured</a></li></ol></div>
+  <div><h4><a href="#glossary">The Vocabulary</a></h4><ol><li><a href="#glossary"><span class="tn">·</span>22 terms, one page</a></li></ol></div>
+  <div><h4><a href="#overview">How It Fits Together</a></h4><ol><li><a href="#arch"><span class="tn">◇</span>Two Machines, One Tunnel</a></li><li><a href="#fig-tick"><span class="tn">◇</span>One Tick on the GPU</a></li><li><a href="#fig-grid"><span class="tn">◇</span>What Stays Resident</a></li><li><a href="#ov-wire"><span class="tn">◇</span>The Wire</a></li></ol></div>
+  <div><h4><a href="#model">The Model and the Sampler</a></h4><ol><li><a href="#m-sv"><span class="tn">≡</span>Stochastic Volatility</a></li><li><a href="#m-boot"><span class="tn">≡</span>The Bootstrap Step</a></li><li><a href="#m-move"><span class="tn">≡</span>The Move</a></li><li><a href="#m-warm"><span class="tn">≡</span>The Baseline: Warm MH</a></li><li><a href="#m-map"><span class="tn">≡</span>Thread, Block, Grid</a></li></ol></div>
+  <div><h4><a href="#source">The Source</a></h4><ol><li><a href="#src-tree">The Tree</a></li><li><a href="#src-cuq">cu.q</a></li><li><a href="#src-c">c/cu.c</a></li><li><a href="#src-smc">daemon/smc.cu</a></li><li><a href="#src-rg">rg.q</a></li></ol></div>
+  <div><h4><a href="#run">Run It</a></h4><ol><li><a href="#step-01"><span class="tn">01</span>Account and Connector</a></li><li><a href="#step-02"><span class="tn">02</span>Create the Pod</a></li><li><a href="#step-03"><span class="tn">03</span>Build the Daemon</a></li><li><a href="#step-04"><span class="tn">04</span>The Tunnel</a></li><li><a href="#step-05"><span class="tn">05</span>Build cu.so</a></li><li><a href="#step-06"><span class="tn">06</span>One Tick from q</a></li><li><a href="#step-07"><span class="tn">07</span>Stop the Pod</a></li></ol></div>
+  <div class="toc-labs"><h4><a href="#labs">Labs</a></h4><ol>
+    <li><a href="#lab-a1"><span class="tn">A1</span>Same Draws, Same Answer</a></li>
+    <li><a href="#lab-a2"><span class="tn">A2</span>Philox, Twice</a></li>
+    <li><a href="#lab-b1"><span class="tn">B1</span>Resampling in a Block</a></li>
+    <li><a href="#lab-b2"><span class="tn">B2</span>The Move Is Invariant</a></li>
+    <li><a href="#lab-c1"><span class="tn">C1</span>Warm MH against Resample-Move</a></li>
+    <li><a href="#lab-d1"><span class="tn">D1</span>Where the Time Goes</a></li>
+    <li><a href="#lab-d2"><span class="tn">D2</span>4090 against A100</a></li>
+    <li><a href="#lab-e1"><span class="tn">E1</span>Live, Behind the Chain</a></li>
+  </ol></div>
+  <div><h4><a href="#silicon">Choosing the Silicon</a></h4><ol><li><a href="#fp64"><span class="tn">·</span>Why FP64 Decides</a></li><li><a href="#fig-fp64"><span class="tn">·</span>The Cards</a></li><li><a href="#serverless"><span class="tn">·</span>Pod or Serverless</a></li></ol></div>
+  <div><h4><a href="#menu">What Else Runs on the Pod</a></h4><ol><li><a href="#menu"><span class="tn">·</span>Eight jobs from the other papers</a></li><li><a href="#menu-order"><span class="tn">·</span>The order to try them</a></li></ol></div>
+  <div><h4><a href="#mistakes">Twelve Ways to Get It Wrong</a></h4><ol><li><a href="#mistakes"><span class="tn">·</span>The checklist</a></li></ol></div>
+  <div><h4><a href="#production">Production Notes</a></h4><ol><li><a href="#pr-cost">The Meter Runs</a></li><li><a href="#pr-state">When the Daemon Dies</a></li><li><a href="#pr-sec">One Port, Loopback Only</a></li></ol></div>
+  <div><h4><a href="#five-rules">Five Rules</a></h4><ol><li><a href="#five-rules"><span class="tn">·</span>What to keep</a></li></ol></div>
+  <div><h4><a href="#beyond">Appendix</a></h4><ol><li><a href="#bx-pmmh"><span class="tn">G1</span>PMMH, Many Filters at Once</a></li><li><a href="#bx-var"><span class="tn">G2</span>The Same Wire for VaR</a></li><li><a href="#bx-kx"><span class="tn">G3</span>Beside KX's Module</a></li></ol></div>
+  <div><h4><a href="#references">References</a></h4><ol><li><a href="#references"><span class="tn">·</span>KX GPU Acceleration</a></li><li><a href="#references"><span class="tn">·</span>Particles on GPUs</a></li><li><a href="#references"><span class="tn">·</span>CUDA and Runpod</a></li></ol></div>
+  <div><h4><a href="#arch">Diagrams</a></h4><ol><li><a href="#arch"><span class="tn">1</span>Two Machines, One Tunnel</a></li><li><a href="#fig-tick"><span class="tn">2</span>One Tick on the GPU</a></li><li><a href="#fig-grid"><span class="tn">3</span>What Stays Resident</a></li><li><a href="#fig-warm"><span class="tn">4</span>Warm MH and Resample-Move</a></li><li><a href="#fig-time"><span class="tn">5</span>Where a Call's Time Goes</a></li><li><a href="#fig-fp64"><span class="tn">6</span>FP64 by Card</a></li></ol></div>
+</nav>
+
+<!-- ───────────── INTRODUCTION ───────────── -->
+<section class="part annot" id="intro">
+  <h2>Why a GPU Behind a Tickerplant</h2>
+  <p class="trilogy">A companion to <b>MCMC Sampling with q/KDB+</b>. <a href="https://rohanshiloh.github.io/mcmc-particle/">Chapter Six</a> built the particle filter and ran it behind a tickerplant, one cloud per symbol. This document keeps its model, its notation and its <code>latent</code> table, and moves the arithmetic onto a GPU that q never sees.</p>
+  <p class="lead"><span class="mnote"><b>Companion.</b> <code>pf.q</code> and <code>rt.q</code> in <a href="https://rohanshiloh.github.io/mcmc-particle/">mcmc-particle</a> are the CPU reference. Every GPU result in the labs is checked against them on the same draws.</span><b>The whole argument in one paragraph.</b> A particle filter does the same small piece of arithmetic to every particle, and a tickerplant hands it a new observation for every symbol many times a second. That is the shape a GPU is built for: thousands of threads doing one thing to different numbers. What stops it being easy is everything around the arithmetic. q cannot run on the rented machine, so the GPU is a continent away; the particles must therefore live on the GPU between ticks, and only the returns may travel. Keep the state resident, send the inputs, return a summary, and the cost of a tick is one round trip plus a kernel. The rest of this document is that idea, worked through.</p>
+
+  <h3 id="intro-six"><span class="n">1</span>Where Chapter Six Stops</h3>
+  <p><span class="mnote"><b>One core.</b> <code>.rt.one'</code> threads each print through <code>.rt.st</code> in arrival order. It is correct and simple, and it is serial: 500 symbols at 500 particles is 250,000 particle updates per round of prints, all on the q main thread.</span><code>rt.q</code> keeps, for each symbol, N particles and their weights in a dictionary, and runs one bootstrap step per print. At 500 particles and a few symbols that is comfortable. At a full equity universe, a few thousand particles each, and a refresh step per tick, the q thread spends its life in <code>exp</code> and <code>binr</code>. The model is not the problem; the arithmetic per tick is.</p>
+
+  <h3 id="intro-batch"><span class="n">2</span>Is MCMC Always Batch?</h3>
+  <p><span class="mnote"><b>Two answers.</b> Classical MCMC targets one fixed posterior. Sequential Monte Carlo targets a sequence of posteriors, one per observation, and is built for streams. Resample-move puts MCMC steps inside SMC.</span>Classical Metropolis–Hastings samples from one posterior given one dataset. A new tick changes the posterior, so the chain has to start again or be started from where it stopped: a <b>warm start</b>, which is approximate, because the chain has not converged to the new target when you read it. The method built for streams is the particle filter, which updates its approximation one observation at a time. Its weakness is that after resampling many particles are copies of a few; <b>resample-move</b> fixes that by running a few Metropolis–Hastings steps on each survivor, with a kernel that leaves the current posterior unchanged.<sup class="fnr" id="fnr-1"><a href="#fn-1">1</a></sup> That is MH on a live stream, done properly, and it is the core of this document. The warm-started chain stays as the baseline it should beat (<a href="#lab-c1">C1</a>).</p>
+
+  <h3 id="intro-kx"><span class="n">3</span>Where KX Stops</h3>
+  <p><span class="mnote"><b>What KX ships.</b> Data to and from the GPU, a restricted qSQL, sorts, as-of and window joins, <code>cov</code>, <code>cor</code>, and a <code>.gpu.tensor</code> area with arithmetic, reductions, <code>inv</code> and PCA. No solvers, no user kernels.</span>KDB-X GPU Acceleration moves columns into GPU memory and runs qSQL-style queries, joins and sorts there, from q, through the C API. It is the right tool for a multi-billion-row as-of join. It assumes the GPU is in the machine q runs on: its setup pages walk through drivers and CUDA 13.1 on a Linux host, and name no cloud provider.<sup class="fnr" id="fnr-2"><a href="#fn-2">2</a></sup> Its API has no way to run your own kernel, and q primitives cannot see inside its GPU objects. A particle filter needs exactly what is missing: a custom kernel, state that persists between calls, and a GPU somewhere else.</p>
+
+  <div id="licence" class="shard-note">
+    <div class="note-title">q Stays Home</div>
+    <p>The KDB-X licence this stack runs on cannot be put on a rented server.<sup class="fnr" id="fnr-3"><a href="#fn-3">3</a></sup> And the Mac it runs on cannot hold an NVIDIA card: Apple silicon has no external GPU support and macOS has no CUDA. So the obvious design, a shared library that calls CUDA inside the q process, is out. The library q loads with <code>2:</code> is instead a thin network client, <code>cu.so</code>, with no CUDA in it. It builds with Apple clang. The CUDA lives in a daemon, <code>cudad</code>, on the pod, with no q in it. Nothing crosses the boundary except doubles.</p>
+  </div>
+
+  <div id="status" class="shard-note">
+    <div class="note-title">What Is Measured, and What Is Not</div>
+    <p>Nothing yet. This is the design, written before the pod is started. The code below is a sketch, sized to be read and first compiled on the pod. Every table that will hold a timing has its cells marked <span class="pend">—</span>, and every lab says what to record. When the labs run, the numbers replace the dashes and this note goes.</p>
+  </div>
+
+  <div class="fns"><ol>
+    <li id="fn-1"><span class="fnn">1</span><span>Gilks and Berzuini (2001). The move must be a Markov kernel whose invariant distribution is the current target; then moving a particle cannot make the approximation worse, and can only make the cloud more diverse. <a class="back" href="#fnr-1">↩</a></span></li>
+    <li id="fn-2"><span class="fnn">2</span><span>The GPU setup page's examples run on four L4 cards; the only hint of a cloud is a kernel version string ending in <code>-aws</code>. The introduction and reference pages mention no provider either. <a class="back" href="#fnr-2">↩</a></span></li>
+    <li id="fn-3"><span class="fnn">3</span><span>So the licence boundary is also the network boundary: q and its data on one side, CUDA on the other. That turns out to be a clean split for other reasons too (<a href="#pr-sec">Production</a>). <a class="back" href="#fnr-3">↩</a></span></li>
+  </ol></div>
+</section>
+
+<!-- ───────────── GLOSSARY ───────────── -->
+<section class="part" id="glossary">
+  <h2>Interlude: The Vocabulary</h2>
+  <p class="lead">Twenty-two terms the rest of the document uses without stopping. The last column is the mistake each one invites.</p>
+  <div class="tbl"><table class="wide gloss">
+    <thead><tr><th>Term</th><th>Meaning</th><th>Symbol / name</th><th>Where</th><th>Common mistake</th></tr></thead>
+    <tbody>
+      <tr><td>Particle</td><td>one guess at today's log-variance, with a weight</td><td>\(x^{(i)}_t\), \(w^{(i)}_t\)</td><td>a double in <code>X</code></td><td>reading a particle as a sample before resampling</td></tr>
+      <tr><td>Cloud</td><td>the N particles of one symbol</td><td>\(\{x^{(i)}_t\}_{i=1}^N\)</td><td>one slot</td><td>mixing two symbols' clouds in one resample</td></tr>
+      <tr><td>Bootstrap filter</td><td>propagate by the model, weigh by the observation, resample</td><td><code>.pf.step</code></td><td>Chapter Six</td><td>weighing before propagating</td></tr>
+      <tr><td>ESS</td><td>effective number of particles, \((\sum w)^2/\sum w^2\)</td><td><code>.pf.wess</code></td><td>summary column</td><td>computing it after resampling, when it is always N</td></tr>
+      <tr><td>Systematic resampling</td><td>one uniform, N evenly spaced points through the cumulative weights</td><td><code>.pf.syst</code></td><td>kernel step 3</td><td>one uniform per particle (that is multinomial)</td></tr>
+      <tr><td>Resample-move</td><td>resample, then a few MCMC steps per survivor</td><td>—</td><td>kernel step 4</td><td>a move that does not leave the target invariant</td></tr>
+      <tr><td>Warm start</td><td>a chain resumed from its last state on new data</td><td>—</td><td><a href="#lab-c1">C1</a></td><td>reading it before it has caught up</td></tr>
+      <tr><td>Log-likelihood increment</td><td>log of the mean unnormalised weight</td><td>\(\log \hat p(y_t\mid y_{1:t-1})\)</td><td><code>dll</code></td><td>using normalised weights</td></tr>
+      <tr><td>Slot</td><td>a symbol's place in the GPU's arrays</td><td><code>ix</code></td><td><code>.rg.ix</code></td><td>recycling a slot without resetting it</td></tr>
+      <tr><td>Kernel</td><td>a function run by many GPU threads at once</td><td><code>tick&lt;&lt;&lt;S,N&gt;&gt;&gt;</code></td><td><code>smc.cu</code></td><td>one launch per symbol</td></tr>
+      <tr><td>Thread block</td><td>threads that share fast memory and can synchronise</td><td>one per symbol</td><td><code>blockIdx.x</code></td><td>a block larger than the card allows</td></tr>
+      <tr><td>Shared memory</td><td>per-block memory, fast, small</td><td><code>__shared__</code></td><td>the scan</td><td>forgetting <code>__syncthreads()</code></td></tr>
+      <tr><td>Block scan</td><td>a prefix sum across a block's threads</td><td>CUB <code>BlockScan</code></td><td>resampling</td><td>exclusive where inclusive was meant</td></tr>
+      <tr><td>Philox</td><td>counter-based random numbers: draw k of stream s is a pure function of (seed, s, k)</td><td><code>curandStatePhilox4_32_10_t</code></td><td>every draw</td><td>reusing a counter, which repeats the draws</td></tr>
+      <tr><td>Resident state</td><td>data that stays in GPU memory between calls</td><td><code>X Xp W t</code></td><td><a href="#fig-grid">Fig. 3</a></td><td>sending it back every tick</td></tr>
+      <tr><td>Pinned memory</td><td>host memory the GPU can copy from directly</td><td><code>cudaMallocHost</code></td><td><code>cudad</code></td><td>pageable buffers, which copy twice</td></tr>
+      <tr><td>FP64</td><td>double precision, what q's floats are</td><td>—</td><td><a href="#fp64">Silicon</a></td><td>timing a GeForce card in FP64 and calling it "the GPU"</td></tr>
+      <tr><td>Daemon</td><td>the process on the pod that owns the GPU</td><td><code>cudad</code></td><td>pod</td><td>binding it to a public port</td></tr>
+      <tr><td>Client</td><td>the library q loads, a socket and nothing else</td><td><code>cu.so</code></td><td>Mac</td><td>Nagle's algorithm left on</td></tr>
+      <tr><td>Round trip</td><td>send a request, wait for the answer</td><td>RTT</td><td><a href="#lab-d1">D1</a></td><td>leaving it out of the speed-up</td></tr>
+      <tr><td>Pod</td><td>a rented container with a GPU, billed by the second while it runs</td><td>Runpod</td><td><a href="#run">Run It</a></td><td>stopping the kernel, not the pod</td></tr>
+      <tr><td>Serverless worker</td><td>a GPU container started per request, scaled to zero</td><td>Runpod endpoint</td><td><a href="#serverless">Silicon</a></td><td>expecting it to keep state between requests</td></tr>
+    </tbody></table></div>
+</section>
+
+<!-- ───────────── OVERVIEW ───────────── -->
+<section class="part annot" id="overview">
+  <h2>How It Fits Together</h2>
+  <p class="lead">Two machines. The Mac runs the tick stack exactly as Chapter Six did, with one subscriber replaced. The pod runs one process that owns the GPU. Between them is one SSH tunnel and a message format small enough to write on a card.</p>
+
+  <figure id="arch">
+    <div class="fig"><svg viewBox="0 0 1000 330" role="img" aria-label="The Mac runs feed, tickerplant and the GPU subscriber with cu.so; an SSH tunnel carries returns to cudad on a Runpod pod, whose GPU holds every symbol's particles; summaries return to the latent table.">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect x="10" y="20" width="430" height="290" rx="6" style="fill:var(--s0-bg);stroke:var(--s0)"/>
+      <text x="26" y="46" class="ttl">Your Mac — q and its licence</text>
+      <rect x="30" y="70" width="110" height="50" rx="4" style="fill:var(--sheet);stroke:var(--line)"/><text x="85" y="100" text-anchor="middle" class="lbl">feed</text>
+      <rect x="170" y="70" width="110" height="50" rx="4" style="fill:var(--sheet);stroke:var(--line)"/><text x="225" y="92" text-anchor="middle" class="lbl">tickerplant</text><text x="225" y="108" text-anchor="middle" class="sm">trade</text>
+      <rect x="300" y="60" width="125" height="120" rx="4" style="fill:var(--sheet);stroke:var(--s0)"/><text x="362" y="84" text-anchor="middle" class="lbl">rg.q</text><text x="362" y="102" text-anchor="middle" class="sm">upd → rounds</text>
+      <rect x="315" y="118" width="95" height="44" rx="3" style="fill:var(--code-bg);stroke:var(--s0)"/><text x="362" y="137" text-anchor="middle" class="mono">cu.so</text><text x="362" y="152" text-anchor="middle" class="sm">2: · socket</text>
+      <line x1="140" y1="95" x2="168" y2="95" stroke="currentColor" marker-end="url(#ah)"/>
+      <line x1="280" y1="95" x2="298" y2="95" stroke="currentColor" marker-end="url(#ah)"/>
+      <rect x="170" y="210" width="255" height="80" rx="4" style="fill:var(--sheet);stroke:var(--line)"/><text x="297" y="232" text-anchor="middle" class="lbl">latent</text><text x="297" y="252" text-anchor="middle" class="mono">time sym price vol lo hi</text><text x="297" y="268" text-anchor="middle" class="mono">ess acc dll</text>
+      <line x1="362" y1="180" x2="330" y2="208" stroke="currentColor" marker-end="url(#ah)"/>
+      <rect x="560" y="20" width="430" height="290" rx="6" style="fill:var(--s1-bg);stroke:var(--s1)"/>
+      <text x="576" y="46" class="ttl">Runpod pod — no q</text>
+      <rect x="580" y="70" width="140" height="110" rx="4" style="fill:var(--sheet);stroke:var(--s1)"/><text x="650" y="96" text-anchor="middle" class="mono">cudad</text><text x="650" y="116" text-anchor="middle" class="sm">127.0.0.1:7070</text><text x="650" y="134" text-anchor="middle" class="sm">pinned buffers</text><text x="650" y="152" text-anchor="middle" class="sm">one stream</text>
+      <rect x="750" y="60" width="220" height="230" rx="4" style="fill:var(--sheet);stroke:var(--s1)"/><text x="860" y="84" text-anchor="middle" class="lbl">GPU memory</text>
+      <g style="fill:var(--s1-bg);stroke:var(--s1)"><rect x="770" y="98" width="180" height="20" rx="2"/><rect x="770" y="124" width="180" height="20" rx="2"/><rect x="770" y="150" width="180" height="20" rx="2"/><rect x="770" y="176" width="180" height="20" rx="2" style="opacity:.5"/></g>
+      <text x="860" y="112" text-anchor="middle" class="sm">slot 0 · N particles</text><text x="860" y="138" text-anchor="middle" class="sm">slot 1</text><text x="860" y="164" text-anchor="middle" class="sm">slot 2</text><text x="860" y="190" text-anchor="middle" class="sm">…</text>
+      <text x="860" y="226" text-anchor="middle" class="mono">X Xp W t</text><text x="860" y="244" text-anchor="middle" class="sm">resident between ticks</text><text x="860" y="270" text-anchor="middle" class="mono">tick&lt;&lt;&lt;S, N&gt;&gt;&gt;</text>
+      <line x1="720" y1="125" x2="748" y2="125" stroke="currentColor" marker-end="url(#ah)"/>
+      <path d="M425 128 C 490 128, 510 110, 578 110" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#ah)"/>
+      <path d="M578 150 C 510 150, 490 165, 427 165" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#ah)"/>
+      <text x="500" y="96" text-anchor="middle" class="sm">ix, y, yp: 20 B a sym</text>
+      <text x="500" y="186" text-anchor="middle" class="sm">6 doubles a sym back</text>
+      <text x="500" y="232" text-anchor="middle" class="lbl">SSH tunnel</text><text x="500" y="250" text-anchor="middle" class="sm">localhost:7070 → pod</text>
+    </svg></div>
+    <figcaption><b>Figure 1 · Two machines, one tunnel.</b> Solid: a round of returns, one per symbol, going down. Dashed: six numbers per symbol coming back. The particles never leave the right-hand box.</figcaption>
+  </figure>
+
+  <figure id="fig-tick">
+    <div class="fig"><svg viewBox="0 0 1000 200" role="img" aria-label="One tick: propagate, weigh, ESS and log-likelihood, resample, k MH moves, summarise.">
+      <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g style="fill:var(--sheet);stroke:var(--accent)">
+        <rect x="10" y="40" width="145" height="90" rx="4"/><rect x="175" y="40" width="145" height="90" rx="4"/><rect x="340" y="40" width="145" height="90" rx="4"/><rect x="505" y="40" width="145" height="90" rx="4"/><rect x="670" y="40" width="145" height="90" rx="4" style="fill:var(--s1-bg);stroke:var(--s1)"/><rect x="835" y="40" width="155" height="90" rx="4"/>
+      </g>
+      <text x="82" y="66" text-anchor="middle" class="lbl">1 · propagate</text><text x="82" y="88" text-anchor="middle" class="mono">μ+φ(x−μ)+σz</text><text x="82" y="108" text-anchor="middle" class="sm">keep parent</text>
+      <text x="247" y="66" text-anchor="middle" class="lbl">2 · weigh</text><text x="247" y="88" text-anchor="middle" class="mono">−½(x+y²e⁻ˣ)</text><text x="247" y="108" text-anchor="middle" class="sm">block max, exp</text>
+      <text x="412" y="66" text-anchor="middle" class="lbl">3 · ESS, dll</text><text x="412" y="88" text-anchor="middle" class="mono">(Σw)²/Σw²</text><text x="412" y="108" text-anchor="middle" class="sm">block sums</text>
+      <text x="577" y="66" text-anchor="middle" class="lbl">4 · resample</text><text x="577" y="88" text-anchor="middle" class="mono">scan, then binr</text><text x="577" y="108" text-anchor="middle" class="sm">systematic</text>
+      <text x="742" y="66" text-anchor="middle" class="lbl">5 · move × k</text><text x="742" y="88" text-anchor="middle" class="mono">MH on x | parent, y</text><text x="742" y="108" text-anchor="middle" class="sm">π-invariant</text>
+      <text x="912" y="66" text-anchor="middle" class="lbl">6 · summarise</text><text x="912" y="88" text-anchor="middle" class="mono">sort → q05 q50 q95</text><text x="912" y="108" text-anchor="middle" class="sm">6 numbers out</text>
+      <g stroke="currentColor"><line x1="155" y1="85" x2="173" y2="85" marker-end="url(#ah2)"/><line x1="320" y1="85" x2="338" y2="85" marker-end="url(#ah2)"/><line x1="485" y1="85" x2="503" y2="85" marker-end="url(#ah2)"/><line x1="650" y1="85" x2="668" y2="85" marker-end="url(#ah2)"/><line x1="815" y1="85" x2="833" y2="85" marker-end="url(#ah2)"/></g>
+      <text x="500" y="170" text-anchor="middle" class="sm">one kernel launch for every symbol in the round · one block a symbol · one thread a particle · one __syncthreads() between steps</text>
+    </svg></div>
+    <figcaption><b>Figure 2 · One tick on the GPU.</b> Steps 1–4 are Chapter Six's <code>.pf.step</code> in a different order; step 5 is what makes it resample-move; step 6 is what makes the wire small.</figcaption>
+  </figure>
+
+  <h3 id="fig-grid"><span class="n">3</span>What Stays Resident</h3>
+  <p><span class="mnote"><b>Sizes.</b> At S = 2,000 slots and N = 1,024 particles, X, Xp and W are 16 MB each. A 24 GB card holds a thousand times that. Memory is not the constraint; the round trip is.</span>Four arrays live on the GPU from <code>.cu.init</code> to <code>.cu.close</code>: <code>X</code>, each particle's current log-variance; <code>Xp</code>, its parent's, which the move needs; <code>W</code>, the weights before resampling, kept for the ESS; and <code>t</code>, one tick counter per slot, which is also the Philox offset. A round of prints sends three short vectors and gets six back. Nothing proportional to N ever crosses the tunnel, except when <code>.cu.get</code> asks for a cloud on purpose, for a check or a checkpoint.</p>
+  <figure>
+    <div class="fig"><svg viewBox="0 0 1000 210" class="strip" role="img" aria-label="A grid of S slots by N particles; each row is a thread block. Resident arrays and per-call vectors labelled.">
+      <g style="stroke:var(--line)">
+        <rect x="40" y="30" width="560" height="140" style="fill:var(--code-bg)"/>
+      </g>
+      <g style="fill:var(--s0-bg);stroke:var(--s0)">
+        <rect x="40" y="30" width="560" height="28"/><rect x="40" y="58" width="560" height="28"/><rect x="40" y="86" width="560" height="28"/><rect x="40" y="114" width="560" height="28" style="opacity:.55"/><rect x="40" y="142" width="560" height="28" style="opacity:.3"/>
+      </g>
+      <g style="stroke:var(--s0);opacity:.35">
+        <line x1="75" y1="30" x2="75" y2="170"/><line x1="110" y1="30" x2="110" y2="170"/><line x1="145" y1="30" x2="145" y2="170"/><line x1="180" y1="30" x2="180" y2="170"/><line x1="215" y1="30" x2="215" y2="170"/><line x1="250" y1="30" x2="250" y2="170"/><line x1="285" y1="30" x2="285" y2="170"/><line x1="320" y1="30" x2="320" y2="170"/><line x1="355" y1="30" x2="355" y2="170"/><line x1="390" y1="30" x2="390" y2="170"/><line x1="425" y1="30" x2="425" y2="170"/><line x1="460" y1="30" x2="460" y2="170"/><line x1="495" y1="30" x2="495" y2="170"/><line x1="530" y1="30" x2="530" y2="170"/><line x1="565" y1="30" x2="565" y2="170"/>
+      </g>
+      <text x="30" y="48" text-anchor="end" class="mono">0</text><text x="30" y="76" text-anchor="end" class="mono">1</text><text x="30" y="104" text-anchor="end" class="mono">2</text><text x="30" y="160" text-anchor="end" class="mono">S−1</text>
+      <text x="320" y="22" text-anchor="middle" class="sm">particle i = threadIdx.x · 0 … N−1</text>
+      <text x="320" y="192" text-anchor="middle" class="sm">slot s = ix[blockIdx.x] · each row one block, scanned and resampled on its own</text>
+      <text x="640" y="50" class="lbl">resident</text><text x="640" y="70" class="mono">X, Xp, W   S×N doubles each</text><text x="640" y="88" class="mono">t          S counters</text>
+      <text x="640" y="122" class="lbl">per call, per symbol in the round</text><text x="640" y="142" class="mono">in   ix:int  y:float  yp:float</text><text x="640" y="160" class="mono">out  vol lo hi ess acc dll</text>
+    </svg></div>
+    <figcaption><b>Figure 3 · What stays resident.</b> A round touches only the rows whose symbols printed. Rows that did not print sit untouched until they do.</figcaption>
+  </figure>
+
+  <h3 id="ov-wire"><span class="n">4</span>The Wire</h3>
+  <p><span class="mnote"><b>Byte order.</b> Both ends are little-endian (x86-64 on the pod, arm64 on the Mac), so doubles go as raw bytes. A big-endian client would need a swap; there is none in sight.<sup class="fnr" id="fnr-4"><a href="#fn-4">4</a></sup></span>A request is a 12-byte header, <code>op, S, flags</code> as unsigned 32-bit integers, followed by its vectors laid end to end: for a step, <code>ix</code> as S int32, then <code>y</code> and <code>yp</code> as S float64 each, 20 bytes a symbol. The reply is six float64 vectors of length S, column by column, so q can wrap them in a table without a copy. There is no framing beyond the header and no serialisation library: the lengths are in the header, and q has already checked the types. At 500 symbols a round is 10 kB down and 24 kB up. That is nothing to a link; it is the round trip, not the bytes, that costs.</p>
+  <div class="fns"><ol>
+    <li id="fn-4"><span class="fnn">4</span><span>q's own IPC format would work too, but it would need a q-format decoder in <code>cudad</code> and buys nothing here: the client already knows every type. <a class="back" href="#fnr-4">↩</a></span></li>
+  </ol></div>
+</section>
+
+<!-- ───────────── MODEL ───────────── -->
+<section class="part annot" id="model">
+  <h2>The Model and the Sampler</h2>
+  <p class="lead">Chapter Six's basic stochastic-volatility model, <code>.svb</code>, unchanged; its bootstrap step, reordered; and one new thing, the move.</p>
+
+  <h4 class="sub" id="m-sv"><span class="n">1</span>Stochastic Volatility</h4>
+  <p><span class="mnote"><b>Units.</b> \(y_t\) is a percent log return between consecutive prints of one symbol, so \(h_t\) is the log-variance per print, not per day. Chapter Six's daily labs used daily returns; the live subscriber's parameters must be set for print-to-print returns.</span>The log-variance \(h_t\) follows an AR(1) around a mean \(\mu\) with persistence \(\phi\) and volatility \(\sigma\); the return is a normal scaled by \(e^{h_t/2}\):</p>
+  <div class="eq">\[ h_t = \mu + \phi\,(h_{t-1}-\mu) + \sigma\,\eta_t, \qquad y_t = e^{h_t/2}\,\varepsilon_t, \qquad \eta_t,\varepsilon_t \sim N(0,1). \]</div>
+  <p>The particle weight is the observation density up to a constant, which is <code>.svb.lw</code> line for line:</p>
+  <div class="eq">\[ \log w^{(i)}_t = -\tfrac12\left(x^{(i)}_t + y_t^2\,e^{-x^{(i)}_t}\right). \]</div>
+
+  <h4 class="sub" id="m-boot"><span class="n">2</span>The Bootstrap Step, Reordered</h4>
+  <p><span class="mnote"><b>Why reorder.</b> <code>.pf.step</code> resamples by yesterday's weights at the start of today. Moving the resample to the end of the tick puts it beside the move, and leaves equal weights in memory between ticks, so a slot that does not print for a while needs nothing done to it.</span>Chapter Six resamples first, then propagates and weighs. The kernel propagates, weighs, then resamples, then moves. With no move (k = 0) the two orders produce the same particles at the same points, and <a href="#lab-a1">A1</a> checks that they do, to the last bits, on the same draws. The log-likelihood increment is the log of the mean unnormalised weight, computed stably with the block's maximum:</p>
+  <div class="eq">\[ \log \hat p(y_t \mid y_{1:t-1}) = m + \log\Big(\tfrac1N \sum_i e^{\ell_i - m}\Big), \qquad m = \max_i \ell_i. \]</div>
+
+  <h4 class="sub" id="m-move"><span class="n">3</span>The Move</h4>
+  <p><span class="mnote"><b>Why the parent.</b> After resampling, particle i is a copy of some \(x^{(a_i)}_t\), and its parent is \(x^{(a_i)}_{t-1}\). The move changes today's value only, so it needs the target of today's value given that parent: transition times observation.</span>After resampling, each particle carries its value \(x\) and its parent \(x^-\). The move is a random-walk Metropolis step on \(x\) alone, with step \(\tau\), targeting</p>
+  <div class="eq">\[ \pi(x \mid x^-, y_t) \;\propto\; \exp\!\Big(-\tfrac12\big(x + y_t^2 e^{-x}\big)\Big)\; \exp\!\Big(-\tfrac{1}{2\sigma^2}\big(x - \mu - \phi(x^- - \mu)\big)^2\Big). \]</div>
+  <p>Propose \(x' = x + \tau\zeta\), accept with probability \(\min\{1, \pi(x')/\pi(x)\}\), repeat k times. Because \(\pi\) is exactly the distribution the resampled particle is drawn from, the move leaves the cloud's distribution where it was and only breaks up the copies.<sup class="fnr" id="fnr-5"><a href="#fn-5">5</a></sup> The weights stay equal. The acceptance rate goes out in the <code>acc</code> column, so τ can be tuned from q: Chapter One's rule of thumb, an acceptance near 0.44 in one dimension, applies.</p>
+
+  <h4 class="sub" id="m-warm"><span class="n">4</span>The Baseline: Warm-Started MH</h4>
+  <p><span class="mnote"><b>Fair comparison.</b> Give both the same arithmetic: N chains each taking k steps per tick, against N particles each taking k move steps per tick. Then the only difference is resampling.</span>The simplest thing that could work: for each symbol, N independent MH chains on today's \(h_t\), each resumed from where it stopped on the last print, each taking k steps against today's target. It parallelises just as well. What it lacks is the weighting and resampling: when volatility jumps, chains far from the new target take many ticks to arrive, and in the meantime their spread understates the uncertainty. <a href="#lab-c1">C1</a> measures how many.</p>
+  <figure id="fig-warm">
+    <div class="fig"><svg viewBox="0 0 1000 220" class="strip" role="img" aria-label="After a volatility jump, warm-started chains drift slowly toward the new level while resample-move particles jump within one tick.">
+      <line x1="60" y1="190" x2="960" y2="190" stroke="currentColor" stroke-width="1"/>
+      <line x1="60" y1="20" x2="60" y2="190" stroke="currentColor" stroke-width="1"/>
+      <text x="40" y="70" text-anchor="end" class="sm">high</text><text x="40" y="160" text-anchor="end" class="sm">low</text>
+      <path d="M60 160 L420 160 L420 70 L960 70" fill="none" style="stroke:var(--muted)" stroke-width="2" stroke-dasharray="6 4"/>
+      <path d="M60 158 L420 158 C 470 150, 520 130, 580 115 C 640 100, 720 85, 960 74" fill="none" style="stroke:var(--sig)" stroke-width="2.5"/>
+      <path d="M60 162 L420 162 L440 76 L960 72" fill="none" style="stroke:var(--s0)" stroke-width="2.5"/>
+      <text x="425" y="40" class="sm">the true log-variance jumps</text>
+      <text x="600" y="132" class="lbl" style="fill:var(--sig)">warm MH: drifts across</text>
+      <text x="470" y="60" class="lbl" style="fill:var(--s0)">resample-move: one tick</text>
+      <text x="510" y="210" text-anchor="middle" class="sm">prints →  (schematic: C1 replaces it with the measured curves)</text>
+    </svg></div>
+    <figcaption><b>Figure 4 · Warm MH and resample-move, after a jump.</b> Resampling moves the mass of the cloud to where the new return says it should be, in one step; random-walk chains have to walk there.</figcaption>
+  </figure>
+
+  <h4 class="sub" id="m-map"><span class="n">5</span>Thread, Block, Grid</h4>
+  <p><span class="mnote"><b>Parallel resampling.</b> Murray, Lee and Jacob compare resamplers on GPUs; systematic resampling by prefix sum and binary search is the standard choice, and inside one block it needs no global synchronisation at all.<sup class="fnr" id="fnr-6"><a href="#fn-6">6</a></sup></span>One block per symbol, one thread per particle, N up to 1,024, the most threads a block may have. Everything a symbol's step needs from other particles, the maximum, the sums, the cumulative weights, the sorted values, is a block-wide reduction or scan in shared memory, so a whole tick is one kernel with a handful of <code>__syncthreads()</code> in it. A round of 500 symbols is one launch of 500 blocks. Larger N means several particles per thread; the structure does not change. Each thread's random numbers come from Philox with subsequence \(sN+i\) and an offset of the slot's tick count times the draws a tick uses, so every draw in the whole run has its own address and none is ever used twice.<sup class="fnr" id="fnr-7"><a href="#fn-7">7</a></sup></p>
+  <div class="fns"><ol>
+    <li id="fn-5"><span class="fnn">5</span><span>This is the condition in footnote 1, made concrete. A move that targeted the observation density alone, forgetting the transition, would pull every particle to the same place and be wrong in a way no diagnostic in the summary would show. <a class="back" href="#fnr-5">↩</a></span></li>
+    <li id="fn-6"><span class="fnn">6</span><span>Murray, Lee and Jacob (2016); see also Lee, Yau, Giles, Doucet and Holmes (2010), the first serious study of SMC on graphics cards. <a class="back" href="#fnr-6">↩</a></span></li>
+    <li id="fn-7"><span class="fnn">7</span><span>Salmon, Moraes, Dror and Shaw (2011). A counter-based generator needs no state to be saved between ticks beyond the counter, which the slot already keeps as <code>t</code>. <a class="back" href="#fnr-7">↩</a></span></li>
+  </ol></div>
+</section>
+
+<!-- ───────────── SOURCE ───────────── -->
+<section class="part" id="source">
+  <h2>The Source</h2>
+  <p class="lead">Four files matter. Two run on the Mac and know nothing of CUDA; one runs on the pod and knows nothing of q; one, the q subscriber, is <code>rt.q</code> with its inner loop replaced by a call. All four are sketches until <a href="#lab-a1">A1</a> passes on the pod.</p>
+  <button class="expandbtn" id="expandbtn" type="button">Expand all files</button>
+  <div class="tbl" id="src-tree"><table class="tree">
+    <thead><tr><th>Path</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td>index.html</td><td>this document</td></tr>
+      <tr><td>cu.q</td><td><code>.cu</code>: the q binding, one line per call <span class="g">· Mac</span></td></tr>
+      <tr><td>c/cu.c</td><td>the client <code>cu.so</code>: k.h in, a socket out; no CUDA <span class="g">· Mac</span></td></tr>
+      <tr><td>rg.q</td><td>the subscriber: Chapter Six's <code>rt.q</code>, one round per call <span class="g">· Mac</span></td></tr>
+      <tr><td>daemon/cudad.cu</td><td>the server: socket, pinned buffers, one CUDA stream <span class="g">· pod</span></td></tr>
+      <tr><td>daemon/smc.cu</td><td>the kernel: one tick of resample-move for every symbol in a round <span class="g">· pod</span></td></tr>
+      <tr><td>test/a1.q</td><td>Lab A1: the GPU against <code>.pf.step</code> on the same draws <span class="g">· Mac</span></td></tr>
+      <tr><td>Makefile</td><td><code>make mac</code> builds <code>c/cu.so</code>; <code>make pod</code> builds <code>daemon/cudad</code></td></tr>
+    </tbody></table></div>
+
+  <div class="srcfiles">
+  <details class="srcfile" id="src-cuq"><summary><span class="fn">cu.q</span><span class="role">the q binding</span><span class="lc">sketch</span></summary><div class="body">
+    <p class="desc">Every function is a <code>2:</code> import from <code>c/cu.so</code>. Types are fixed here so the C side can trust them.</p>
+    <div class="code"><pre><span class="c">/ cu.q — q's side of the connector. Loads c/cu.so, a network client; never CUDA.</span>
+.cu.lib:`:c/cu
+.cu.open :.cu.lib 2:(`cu_open;2)                     <span class="c">/ host;port -&gt; connection</span>
+.cu.close:.cu.lib 2:(`cu_close;1)
+.cu.init :.cu.lib 2:(`cu_init;4)                     <span class="c">/ c;S;N;seed -&gt; S empty slots of N particles</span>
+.cu.par  :.cu.lib 2:(`cu_par;2)                      <span class="c">/ c;mu phi sigma tau k: the model and the move</span>
+.cu.step0:.cu.lib 2:(`cu_step;4)                     <span class="c">/ c;ix;y;yp -&gt; vol lo hi ess acc dll</span>
+.cu.stepz:.cu.lib 2:(`cu_stepz;6)                    <span class="c">/ as step, with z and u from q: Lab A1</span>
+.cu.get  :.cu.lib 2:(`cu_get;2)                      <span class="c">/ c;slot -&gt; `X`Xp`t!…: checks, checkpoints</span>
+
+<span class="c">/ the one the subscriber calls: types fixed here, columns named here</span>
+.cu.step:{[c;ix;y;yp] flip `vol`lo`hi`ess`acc`dll!.cu.step0[c;"i"$ix;"f"$y;"f"$yp]}</pre></div>
+  </div></details>
+
+  <details class="srcfile" id="src-c"><summary><span class="fn">c/cu.c</span><span class="role">the client that q loads</span><span class="lc">sketch</span></summary><div class="body">
+    <p class="desc">Opens a TCP connection with Nagle's algorithm off, writes a header and the vectors, reads six vectors back into fresh q lists. Builds with Apple clang against <code>k.h</code>.</p>
+    <div class="code"><pre data-lang="c"><span class="c">/* c/cu.c — k.h in, a socket out. No CUDA here: it builds on a Mac. */</span>
+#include "k.h"
+#include &lt;netdb.h&gt;
+#include &lt;netinet/tcp.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+
+enum { OP_INIT = 1, OP_PAR, OP_STEP, OP_STEPZ, OP_GET };
+typedef struct { uint32_t op, S, flags; } hdr_t;
+
+static int wr(int f, const void *b, size_t n) { const char *p = b;
+  while (n) { ssize_t k = write(f, p, n); if (k &lt;= 0) return -1; p += k; n -= k; } return 0; }
+static int rd(int f, void *b, size_t n) { char *p = b;
+  while (n) { ssize_t k = read(f, p, n);  if (k &lt;= 0) return -1; p += k; n -= k; } return 0; }
+
+K cu_open(K host, K port) {                       <span class="c">/* `127.0.0.1; 7070 */</span>
+  if (host-&gt;t != -KS || (port-&gt;t != -KJ &amp;&amp; port-&gt;t != -KI)) return krr("type");
+  char ps[16]; snprintf(ps, sizeof ps, "%lld", port-&gt;t == -KJ ? port-&gt;j : (long long)port-&gt;i);
+  struct addrinfo h = {0}, *a; h.ai_socktype = SOCK_STREAM;
+  if (getaddrinfo(host-&gt;s, ps, &amp;h, &amp;a)) return krr("cu_open: resolve");
+  int f = socket(a-&gt;ai_family, a-&gt;ai_socktype, a-&gt;ai_protocol);
+  if (f &lt; 0 || connect(f, a-&gt;ai_addr, a-&gt;ai_addrlen)) { freeaddrinfo(a); return krr("cu_open: connect"); }
+  freeaddrinfo(a);
+  int one = 1; setsockopt(f, IPPROTO_TCP, TCP_NODELAY, &amp;one, sizeof one);   <span class="c">/* small writes, no waiting */</span>
+  return ki(f);
+}
+
+K cu_step(K c, K ix, K y, K yp) {
+  if (ix-&gt;t != KI || y-&gt;t != KF || yp-&gt;t != KF) return krr("type");
+  J n = y-&gt;n; if (ix-&gt;n != n || yp-&gt;n != n) return krr("length");
+  hdr_t h = { OP_STEP, (uint32_t)n, 0 }; int f = c-&gt;i;
+  if (wr(f, &amp;h, sizeof h) || wr(f, kI(ix), n * 4) || wr(f, kF(y), n * 8) || wr(f, kF(yp), n * 8))
+    return orr("cu_step: send");
+  K r = ktn(0, 6);
+  for (int j = 0; j &lt; 6; j++) kK(r)[j] = ktn(KF, n);          <span class="c">/* all six exist before any read */</span>
+  for (int j = 0; j &lt; 6; j++) if (rd(f, kF(kK(r)[j]), n * 8)) { r0(r); return orr("cu_step: recv"); }
+  return r;
+}
+<span class="c">/* cu_close, cu_init, cu_par, cu_stepz and cu_get follow the same pattern: a header, vectors out, vectors in. */</span></pre></div>
+  </div></details>
+
+  <details class="srcfile" id="src-smc"><summary><span class="fn">daemon/smc.cu</span><span class="role">one tick, every symbol</span><span class="lc">sketch</span></summary><div class="body">
+    <p class="desc">The kernel. One block per symbol in the round, one thread per particle, N fixed at compile time. Double precision throughout. CUB provides the block reductions, scan and sort.</p>
+    <div class="code"><pre data-lang="cuda"><span class="c">// daemon/smc.cu — one tick of resample-move for every symbol in a round.</span>
+#include &lt;curand_kernel.h&gt;
+#include &lt;cub/block/block_reduce.cuh&gt;
+#include &lt;cub/block/block_scan.cuh&gt;
+#include &lt;cub/block/block_radix_sort.cuh&gt;
+
+constexpr int N = 1024;                               <span class="c">// particles a slot, one a thread</span>
+struct Par { double mu, phi, sig, tau; int k; };
+
+__device__ double lw(double y, double x) { return -0.5 * (x + y * y * exp(-x)); }
+__device__ double lpi(const Par&amp; p, double y, double x, double xm) {   <span class="c">// the move's target</span>
+  double e = (x - p.mu - p.phi * (xm - p.mu)) / p.sig; return lw(y, x) - 0.5 * e * e; }
+
+__global__ void tick(Par p, const int* ix, const double* y, double* X, double* Xp, double* W,
+                     unsigned long long* t, double* out, int nb, unsigned long long seed) {
+  using R  = cub::BlockReduce&lt;double, N&gt;;  using Sc = cub::BlockScan&lt;double, N&gt;;
+  using So = cub::BlockRadixSort&lt;double, N, 1&gt;;
+  __shared__ union { typename R::TempStorage r; typename Sc::TempStorage s; typename So::TempStorage o; } tmp;
+  __shared__ double xs[N], ps[N], cs[N], bc;
+  int b = blockIdx.x, i = threadIdx.x, s = ix[b];
+  size_t o = (size_t)s * N + i;
+  curandStatePhilox4_32_10_t r;                       <span class="c">// every draw has an address: (seed, slot·N+i, tick)</span>
+  curand_init(seed, (unsigned long long)s * N + i, t[s] * (2ull + 2ull * p.k), &amp;r);
+
+  <span class="c">// 1 · propagate (a new slot starts from the stationary distribution) and keep the parent</span>
+  double z = curand_normal_double(&amp;r), xm = X[o];
+  double x = t[s] == 0 ? p.mu + z * p.sig / sqrt(1 - p.phi * p.phi) : p.mu + p.phi * (xm - p.mu) + p.sig * z;
+  <span class="c">// 2 · weigh, stably</span>
+  double l = lw(y[b], x);
+  double m = R(tmp.r).Reduce(l, cub::Max()); if (i == 0) bc = m; __syncthreads(); m = bc;
+  double w = exp(l - m); W[o] = w;
+  <span class="c">// 3 · ESS and the log-likelihood increment</span>
+  double sw  = R(tmp.r).Sum(w);     __syncthreads();
+  double sw2 = R(tmp.r).Sum(w * w); __syncthreads();
+  <span class="c">// 4 · systematic resampling: inclusive scan, one uniform, binr on N evenly spaced points</span>
+  double c; Sc(tmp.s).InclusiveSum(w, c); cs[i] = c; xs[i] = x; ps[i] = xm;
+  if (i == 0) bc = curand_uniform_double(&amp;r); __syncthreads();
+  double q = cs[N - 1] * (bc + i) / N; int lo = 0, hi = N - 1;
+  while (lo &lt; hi) { int md = (lo + hi) / 2; if (cs[md] &lt; q) lo = md + 1; else hi = md; }   <span class="c">// first c ≥ q, as q's binr</span>
+  x = xs[lo]; xm = ps[lo];
+  <span class="c">// 5 · k random-walk MH moves on x, given its parent and today's y</span>
+  int acc = 0; double lp = lpi(p, y[b], x, xm);
+  for (int j = 0; j &lt; p.k; j++) {
+    double x1 = x + p.tau * curand_normal_double(&amp;r), l1 = lpi(p, y[b], x1, xm);
+    if (log(curand_uniform_double(&amp;r)) &lt; l1 - lp) { x = x1; lp = l1; acc++; }
+  }
+  X[o] = x; Xp[o] = xm;
+  <span class="c">// 6 · summarise: sort the (now equally weighted) cloud, read three quantiles of e^{x/2}</span>
+  double na = R(tmp.r).Sum((double)acc); __syncthreads();
+  double kv[1] = { x }; So(tmp.o).Sort(kv); xs[i] = kv[0]; __syncthreads();
+  if (i == 0) {
+    out[0 * nb + b] = exp(0.5 * xs[N / 2]);  out[1 * nb + b] = exp(0.5 * xs[N / 20]);
+    out[2 * nb + b] = exp(0.5 * xs[N - 1 - N / 20]);
+    out[3 * nb + b] = sw * sw / sw2;          out[4 * nb + b] = p.k ? na / (N * p.k) : 0;
+    out[5 * nb + b] = m + log(sw / N);        t[s]++;
+  }
+}</pre></div>
+    <p class="warn">The sketch always resamples. Chapter Six's <code>.pf.stepE</code> resamples only when the ESS falls below a threshold; adding that is a branch around step 4 and step 5, and a weight carried in <code>W</code>.</p>
+  </div></details>
+
+  <details class="srcfile" id="src-rg"><summary><span class="fn">rg.q</span><span class="role">the subscriber</span><span class="lc">sketch</span></summary><div class="body">
+    <p class="desc"><code>rt.q</code> with <code>.rt.one'</code> replaced. A batch from the tickerplant may hold several prints of one symbol; they are split into rounds, each with at most one print per symbol, so each symbol's state still advances in arrival order.</p>
+    <div class="code"><pre><span class="c">/ rg.q — Chapter Six's subscriber, with the particles on the GPU.</span>
+<span class="c">/ q rg.q localhost:5010 -p 5014     needs the tunnel up: 127.0.0.1:7070 → cudad</span>
+\l cu.q
+.rg.c:.cu.open[`127.0.0.1;7070]
+.cu.init[.rg.c;2000;1024;42]                                  <span class="c">/ 2,000 slots of 1,024 particles</span>
+.cu.par[.rg.c;-1 .97 .15 .3 2f]                               <span class="c">/ mu phi sigma tau k</span>
+.rg.S:`symbol$()                                              <span class="c">/ slot i is .rg.S i</span>
+.rg.lp:(`symbol$())!`float$()                                 <span class="c">/ last price a sym</span>
+.rg.yp:(`symbol$())!`float$()                                 <span class="c">/ last return a sym</span>
+latent:([] time:`timespan$(); sym:`symbol$(); price:`float$(); vol:`float$(); lo:`float$(); hi:`float$(); ess:`float$(); acc:`float$(); dll:`float$())
+
+.rg.ix:{[s] .rg.S,:distinct s except .rg.S; .rg.S?s}
+
+<span class="c">/ one round: at most one print per sym</span>
+.rg.round:{[x]
+  new:not x[`sym] in key .rg.lp;
+  .rg.lp,:exec sym!price from x where new;                    <span class="c">/ a first print only sets the price</span>
+  x:x where not new;
+  if[0=count x; :()];
+  y:100*log x[`price]%.rg.lp x`sym;                           <span class="c">/ percent log return since its last print</span>
+  r:.cu.step[.rg.c;.rg.ix x`sym;y;0f^.rg.yp x`sym];
+  .rg.lp,:exec sym!price from x; .rg.yp,:x[`sym]!y;
+  `latent insert (select time,sym,price from x),'r;}
+
+upd:{[t;x]
+  if[not t=`trade; :()];
+  if[not 98h=type x; x:flip (`time`sym`price`size)!x];
+  x:update k:til count i by sym from x;                       <span class="c">/ k: the k-th print of its sym in this batch</span>
+  {[x;j] .rg.round select from x where k=j}[x] each til 1+max x`k;}
+
+if[count .z.x; .rg.h:hopen hsym `$.z.x 0; .rg.h(".u.sub";`trade;`)];</pre></div>
+  </div></details>
+  </div>
+</section>
+
+<!-- ───────────── RUN IT ───────────── -->
+<section class="part" id="run">
+  <h2>Run It</h2>
+  <p class="lead">Seven steps, two machines. Each command starts in the folder it needs. Steps 01–02 are done from the Runpod console or through its connector; 03 on the pod; 04–06 on the Mac; 07 at the end of every session, without fail.</p>
+  <div class="cols">
+    <div class="col">
+      <div class="step" id="step-01"><h3><span class="n">01</span>Account and Connector</h3><p>A Runpod account with prepaid credit, and Runpod's MCP connector added to the assistant, so pods can be listed, created, inspected and stopped from the conversation. An empty pod list is the check that it works.</p></div>
+      <div class="step" id="step-02"><h3><span class="n">02</span>Create the Pod</h3><p>One RTX 4090 on Secure Cloud, from a CUDA <i>devel</i> image so <code>nvcc</code>, CUB and cuRAND are already there. It bills by the second from creation. Read the price from the catalog when you create it; on 25 December 2026 it was $0.89 an hour.<sup class="fnr" id="fnr-8"><a href="#fn-8">8</a></sup></p></div>
+      <div class="step" id="step-03"><h3><span class="n">03</span>Build the Daemon</h3><p>On the pod: clone the repo, check the compiler, build for the card's architecture (<code>sm_89</code> for the 4090, <code>sm_80</code> for an A100).</p>
+        <div class="code"><pre data-lang="sh">cd /workspace &amp;&amp; git clone https://github.com/rohanshiloh/cuda-q.git
+cd /workspace/cuda-q &amp;&amp; nvidia-smi &amp;&amp; nvcc --version
+cd /workspace/cuda-q &amp;&amp; make pod ARCH=sm_89
+cd /workspace/cuda-q &amp;&amp; nohup ./daemon/cudad 127.0.0.1 7070 &gt; /tmp/cudad.log 2&gt;&amp;1 &amp;</pre></div></div>
+      <div class="step" id="step-04"><h3><span class="n">04</span>The Tunnel</h3><p>The daemon listens on the pod's loopback only. Reach it through SSH: register your Mac's public key with Runpod, then forward a local port. The pod's address and SSH port are in its connection details.</p>
+        <div class="code"><pre data-lang="sh">cd ~/Code/cuda-q &amp;&amp; ssh -N -L 7070:127.0.0.1:7070 root@&lt;pod-ip&gt; -p &lt;ssh-port&gt; -i ~/.ssh/id_ed25519</pre></div></div>
+    </div>
+    <div class="col">
+      <div class="step" id="step-05"><h3><span class="n">05</span>Build cu.so on the Mac</h3><p>No CUDA needed: the client is a socket. <code>k.h</code> comes from KX's repository, as in Weights in Motion.</p>
+        <div class="code"><pre data-lang="sh">cd ~/Code/cuda-q &amp;&amp; make mac
+cd ~/Code/cuda-q &amp;&amp; ls -l c/cu.so</pre></div></div>
+      <div class="step" id="step-06"><h3><span class="n">06</span>One Tick from q</h3><p>With the tunnel up, three symbols, one round. The answer is a table of six columns; the first call on a slot starts it from the stationary distribution.</p>
+        <div class="code"><pre>q)\l cu.q
+q)c:.cu.open[`127.0.0.1;7070]
+q).cu.init[c;16;1024;42]
+q).cu.par[c;-1 .97 .15 .3 2f]
+q).cu.step[c;0 1 2;0.12 -0.4 0.05;0 0 0f]
+q).cu.close c</pre></div></div>
+      <div class="step" id="step-07"><h3><span class="n">07</span>Stop the Pod</h3><p>Closing q does not stop the meter. Stop the pod at the end of every session; terminate it when the volume is no longer needed, since a stopped pod still pays for its disk.</p></div>
+    </div>
+  </div>
+  <div class="fns"><ol>
+    <li id="fn-8"><span class="fnn">8</span><span>Read from Runpod's GPU catalog on 25 December 2026, Secure Cloud, one GPU: RTX 4090 $0.89, L4 $0.69, A100 SXM 80 GB $2.19, H100 80 GB HBM3 $4.39 an hour; 4090 stock was marked low. Prices move; read them again before creating anything. <a class="back" href="#fnr-8">↩</a></span></li>
+  </ol></div>
+</section>
+
+<!-- ───────────── LABS ───────────── -->
+<section class="part" id="labs">
+  <h2>Labs</h2>
+  <p class="lead">Each lab is a question and what to run to answer it. Left: what to look at and what to record. Right: what to type, in the place named by the tag. <span class="tag tsh" style="font-size:10px">Q</span> is a q session on the Mac with <code>cu.q</code> loaded and the tunnel up; <span class="tag tany" style="font-size:10px">POD</span> is a shell on the pod. Nothing here has been run yet.</p>
+
+  <div class="lab" id="lab-a1">
+    <div class="notes">
+      <h3><span class="n">A1</span>Same Draws, Same Answer</h3>
+      <div class="where">Run in <span class="tag tsh">Q</span></div>
+      <p>The test everything else rests on. <code>.cu.stepz</code> takes its normals and uniforms from q instead of Philox. With k = 0, feed it the same <code>Z</code> and <code>U</code> that <code>.pf.runz</code> uses on <code>.svb</code>, and compare the particles, ESS and log-likelihood after every tick.</p>
+      <p class="notice"><b>Record:</b> the largest absolute difference in particles and in the running log-likelihood over 250 ticks. In double precision both should be near 10⁻¹², and the ancestor indices should agree everywhere except where a resampling point lands within rounding of a boundary.<sup class="fnr" id="fnr-9"><a href="#fn-9">9</a></sup></p>
+    </div>
+    <div class="cmds">
+      <div class="code"><pre><span class="c">/ test/a1.q — the GPU against Chapter Six on identical randomness</span>
+\l ../mcmc-particle/pf.q
+\l ../mcmc-particle/models.q
+\l cu.q
+p:-1 .97 .15; T:250; N:1024
+y:.sim.sv[T;-1f;.97;.15]`y                  <span class="c">/ Chapter Six's simulator</span>
+Z:(T;N)#.mc.nrm T*N; U:T?1f
+cpu:.pf.runz[.svb.m;p;y;Z;U]                <span class="c">/ T states: (x;w;ll)</span>
+c:.cu.open[`127.0.0.1;7070]; .cu.init[c;1;N;0]; .cu.par[c;p,0 0f]
+gpu:{[c;y;z;u] .cu.stepz[c;enlist 0i;enlist y;enlist 0f;z;u]}[c]'[y;Z;U]
+g:raze gpu                                  <span class="c">/ T one-row tables, one table</span>
+max abs cpu[;2] - sums g`dll                <span class="c">/ ~1e-12</span></pre></div>
+    </div>
+  </div>
+
+  <div class="lab" id="lab-a2">
+    <div class="notes">
+      <h3><span class="n">A2</span>Philox, Twice</h3>
+      <div class="where">Run in <span class="tag tany">POD</span></div>
+      <p>Philox on the device and cuRAND's host generator with the same seed, subsequence and offset must give the same numbers. Then check that two slots, and two ticks of one slot, never share a draw: generate a tick's draws for every (slot, particle) and count duplicates.</p>
+      <p class="notice"><b>Record:</b> device against host, equal bit for bit; duplicates across 2,000 slots × 1,024 particles × 100 ticks, zero.</p>
+    </div>
+    <div class="cmds">
+      <div class="code"><pre data-lang="sh">cd /workspace/cuda-q &amp;&amp; make test/philox ARCH=sm_89 &amp;&amp; ./test/philox 2000 1024 100</pre></div>
+    </div>
+  </div>
+
+  <div class="lab" id="lab-b1">
+    <div class="notes">
+      <h3><span class="n">B1</span>Resampling in a Block</h3>
+      <div class="where">Run in <span class="tag tsh">Q</span></div>
+      <p>The kernel's binary search must be q's <code>binr</code>: the first cumulative weight at least the target. Take one tick's weights and uniform from <code>.cu.get</code>, rebuild the ancestors with <code>.pf.syst</code>, and compare. Then check the counts: with systematic resampling, particle i is copied either ⌊N wᵢ⌋ or ⌈N wᵢ⌉ times, never anything else.</p>
+      <p class="warn">An exclusive scan where an inclusive one was meant shifts every ancestor by one. It passes a "looks random" check and fails this one.</p>
+    </div>
+    <div class="cmds">
+      <div class="code"><pre>q)g:.cu.get[c;0]                            <span class="c">/ a debug build adds W, Xpre and u</span>
+q)a:.pf.syst[g`W;g`u]
+q)all (g`X)=(g`Xpre) a                      <span class="c">/ the kernel's copies are syst's copies</span>
+q)n:count each group a; e:1024*w%sum w:g`W
+q)all (n&gt;=floor e key n) and n&lt;=ceiling e key n</pre></div>
+    </div>
+  </div>
+
+  <div class="lab" id="lab-b2">
+    <div class="notes">
+      <h3><span class="n">B2</span>The Move Is Invariant</h3>
+      <div class="where">Run in <span class="tag tsh">Q</span></div>
+      <p>Run the same 250 ticks with k = 0 and k = 5, and compare the clouds' quantiles tick by tick. If the move is right, the quantiles agree up to Monte Carlo noise, and the number of distinct particles is far higher with the move. If the move's target forgot the transition term, the clouds collapse and the quantiles narrow.</p>
+      <p class="notice"><b>Record:</b> distinct particles per tick, k = 0 against k = 5; the largest gap in the 5%, 50% and 95% quantiles, in units of their Monte Carlo standard error; the acceptance rate at τ = 0.3, and the τ that gives about 0.44.</p>
+    </div>
+    <div class="cmds">
+      <div class="code"><pre>q)run:{[k] .cu.init[c;1;1024;7]; .cu.par[c;-1 .97 .15 .3,k];
+  {[c;y] .cu.step[c;enlist 0;enlist y;enlist 0f]}[c] each y}
+q)r0:raze run 0f; r5:raze run 5f
+q)max abs (r5`vol)-r0`vol                   <span class="c">/ noise-sized</span>
+q)avg r5`acc                                <span class="c">/ tune tau toward 0.44</span></pre></div>
+    </div>
+  </div>
+
+  <div class="lab" id="lab-c1">
+    <div class="notes">
+      <h3><span class="n">C1</span>Warm MH against Resample-Move</h3>
+      <div class="where">Run in <span class="tag tsh">Q</span></div>
+      <p>Simulate a path whose log-variance jumps by 2 at tick 500. Run both samplers with the same arithmetic: N chains of k steps per tick against N particles with k moves per tick. Measure how many ticks each takes for its median to come within one posterior standard deviation of the truth, and how often the truth sits inside its 5–95% band over the following 100 ticks.</p>
+      <p class="notice"><b>Record:</b> ticks to catch up, and band coverage after the jump, for k = 1, 2, 5, 10. The expectation is that resample-move catches up in one or two ticks at every k, and warm MH needs many more at small k.</p>
+    </div>
+    <div class="cmds">
+      <div class="tbl"><table>
+        <thead><tr><th>k</th><th>warm MH: ticks</th><th>RM: ticks</th><th>warm MH: cover</th><th>RM: cover</th></tr></thead>
+        <tbody><tr><td>1</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>2</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>5</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>10</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="lab annot" id="lab-d1">
+    <div class="notes">
+      <h3><span class="n">D1</span>Where the Time Goes</h3>
+      <div class="where">Run in <span class="tag tsh">Q</span> and <span class="tag tany">POD</span></div>
+      <p>Time one call three ways: from q, round trip (<code>\t</code>); inside <code>cudad</code>, the copies and the kernel, with CUDA events; and the bare network, with an empty request. The difference between the first and the sum of the others is the client and the tunnel. Then sweep S from 1 to 2,000 and N from 128 to 4,096 and find where the GPU call beats <code>rt.q</code>'s loop on the Mac.</p>
+      <p class="notice"><b>Record:</b> the breakdown at S = 500, N = 1,024; the crossover S for each N. Expect the round trip to dominate below a few hundred symbols: that is the price of q staying home.</p>
+    </div>
+    <div class="cmds">
+      <figure id="fig-time">
+        <div class="fig"><svg viewBox="0 0 640 130" class="card" role="img" aria-label="Schematic of a call's time: network round trip dominates; host-to-device copy, kernel and device-to-host copy are small.">
+          <rect x="10" y="40" width="430" height="34" style="fill:var(--s0-bg);stroke:var(--s0)"/><text x="225" y="62" text-anchor="middle" class="lbl">network round trip</text>
+          <rect x="440" y="40" width="40" height="34" style="fill:var(--sheet);stroke:var(--line)"/><text x="460" y="62" text-anchor="middle" class="sm">H→D</text>
+          <rect x="480" y="40" width="110" height="34" style="fill:var(--s1-bg);stroke:var(--s1)"/><text x="535" y="62" text-anchor="middle" class="lbl">kernel</text>
+          <rect x="590" y="40" width="40" height="34" style="fill:var(--sheet);stroke:var(--line)"/><text x="610" y="62" text-anchor="middle" class="sm">D→H</text>
+          <text x="10" y="28" class="sm">one .cu.step call, schematic, not to scale</text>
+          <text x="10" y="100" class="sm">D1 replaces the widths with measured ones</text>
+        </svg></div>
+        <figcaption><b>Figure 5 · Where a call's time goes.</b> Only the kernel gets faster with a bigger card.</figcaption>
+      </figure>
+      <div class="tbl"><table>
+        <thead><tr><th>S = 500, N = 1,024</th><th>ms</th></tr></thead>
+        <tbody><tr><td>round trip from q</td><td class="pend">—</td></tr><tr><td>empty request</td><td class="pend">—</td></tr><tr><td>H→D + kernel + D→H</td><td class="pend">—</td></tr><tr><td><code>rt.q</code> on the Mac, same round</td><td class="pend">—</td></tr></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="lab" id="lab-d2">
+    <div class="notes">
+      <h3><span class="n">D2</span>4090 against A100</h3>
+      <div class="where">Run in <span class="tag tany">POD</span>, twice</div>
+      <p>The same kernel timing, on a 4090 pod and then on an A100 pod, in double and in single precision (<code>make pod PREC=float</code>). The 4090 should win in float and lose in double; how much it loses is the number this lab is for. Run A1 again in float to see what single precision costs in agreement with q.</p>
+      <p class="notice"><b>Record:</b> kernel time per round at S = 2,000, N = 1,024, four ways; A1's largest difference in float.</p>
+    </div>
+    <div class="cmds">
+      <div class="tbl"><table>
+        <thead><tr><th>kernel, ms</th><th>4090</th><th>A100</th></tr></thead>
+        <tbody><tr><td>double</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>float</td><td class="pend">—</td><td class="pend">—</td></tr></tbody></table></div>
+      <div class="code"><pre data-lang="sh">cd /workspace/cuda-q &amp;&amp; make pod ARCH=sm_89 PREC=double &amp;&amp; ./bench/kernel 2000 1024
+cd /workspace/cuda-q &amp;&amp; make pod ARCH=sm_89 PREC=float  &amp;&amp; ./bench/kernel 2000 1024</pre></div>
+    </div>
+  </div>
+
+  <div class="lab" id="lab-e1">
+    <div class="notes">
+      <h3><span class="n">E1</span>Live, Behind the Chain</h3>
+      <div class="where">Run on the Mac, one tab each</div>
+      <p>Exec-tca-stack's feed and tickerplant, a chained tickerplant, Chapter Six's <code>rt.q</code> and this <code>rg.q</code> side by side on the same prints. Compare their <code>latent</code> tables symbol by symbol: with k = 0 and enough particles their volatility estimates should agree to Monte Carlo noise. Then watch the chained tickerplant's queue to <code>rg.q</code> as the number of symbols rises.</p>
+      <p class="notice"><b>Record:</b> the largest symbols-per-second <code>rg.q</code> keeps up with, and <code>rt.q</code>'s for comparison.</p>
+    </div>
+    <div class="cmds">
+      <div class="code"><pre data-lang="sh">cd ~/Code/exec-tca-stack &amp;&amp; q tick.q sym . -p 5010
+cd ~/Code/exec-tca-stack &amp;&amp; q chainedtick.q localhost:5010 -p 5011
+cd ~/Code/mcmc-particle  &amp;&amp; q rt.q localhost:5011 -p 5013
+cd ~/Code/cuda-q         &amp;&amp; q rg.q localhost:5011 -p 5014</pre></div>
+    </div>
+  </div>
+  <div class="fns"><ol>
+    <li id="fn-9"><span class="fnn">9</span><span><code>exp</code> and <code>log</code> on the GPU and in q may differ in the last bit. A difference of one ulp in a cumulative weight can move a resampling point across a boundary, which changes one particle's ancestor and everything downstream of it. Compare ancestors first, and compare values only where they agree. <a class="back" href="#fnr-9">↩</a></span></li>
+  </ol></div>
+</section>
+
+<!-- ───────────── SILICON ───────────── -->
+<section class="part annot" id="silicon">
+  <h2>Choosing the Silicon</h2>
+  <p class="lead">q's floats are doubles. Chapter Six's agreement checks are to twelve digits. So the card that matters is the one that is fast in double precision, and that is not the one with the biggest number on the box.</p>
+  <div id="fp64" class="shard-note">
+    <div class="note-title">Why FP64 Decides</div>
+    <p>Consumer and inference cards, the RTX 4090, the L4, the A10, run double precision at a small fraction of their single-precision rate, about 1/64 on Ada. Data-centre cards, the V100, A100 and H100, run it at half rate or better. A kernel written in doubles, timed on a 4090, measures the card's weakest unit and calls it the GPU. The plan follows: develop and pass A1 on the cheap 4090; take the paper's timings on an A100; quote the 4090's float timings separately, and say what float costs in agreement (<a href="#lab-d2">D2</a>).</p>
+  </div>
+  <figure id="fig-fp64">
+    <div class="fig"><svg viewBox="0 0 1000 250" class="strip" role="img" aria-label="Bar chart of peak FP64 throughput by card: L4 0.5, RTX 4090 1.3, V100 7.8, A100 9.7, H100 SXM 34 teraflops, with hourly Runpod prices.">
+      <line x1="170" y1="20" x2="170" y2="220" stroke="currentColor"/>
+      <g class="lbl">
+        <text x="160" y="45" text-anchor="end">L4</text><text x="160" y="85" text-anchor="end">RTX 4090</text><text x="160" y="125" text-anchor="end">V100 SXM2</text><text x="160" y="165" text-anchor="end">A100</text><text x="160" y="205" text-anchor="end">H100 SXM</text>
+      </g>
+      <rect x="170" y="30" width="11" height="22" style="fill:var(--sig)"/>
+      <rect x="170" y="70" width="29" height="22" style="fill:var(--sig)"/>
+      <rect x="170" y="110" width="172" height="22" style="fill:var(--s0)"/>
+      <rect x="170" y="150" width="214" height="22" style="fill:var(--s0)"/>
+      <rect x="170" y="190" width="750" height="22" style="fill:var(--s0)"/>
+      <g class="mono"><text x="188" y="46">0.5 TFLOPS · $0.69/h</text><text x="206" y="86">1.3 · $0.89/h</text><text x="350" y="126">7.8 · not in stock</text><text x="392" y="166">9.7 · $2.19/h</text><text x="910" y="206" text-anchor="end" style="fill:var(--sheet)">34 · $4.39/h</text></g>
+      <text x="170" y="240" class="sm">peak FP64, vendor specification, without tensor cores · Runpod Secure Cloud prices read 25 Dec 2026</text>
+    </svg></div>
+    <figcaption><b>Figure 6 · FP64 by card.</b> The 4090 is an excellent single-precision card and a poor double-precision one. The A100 has roughly seven times its FP64 for about two and a half times the price.</figcaption>
+  </figure>
+
+  <div id="serverless" class="shard-note">
+    <div class="note-title">Pod or Serverless</div>
+    <p>Runpod also sells serverless GPU endpoints: a container that starts when a request arrives, bills per second while it works, and scales to zero. That suits a batch job, a request carrying everything it needs and an answer at the end: the xVA paths, the VaR draws and the bootstraps in the <a href="#menu">menu</a> below. It does not suit this filter. A worker may be a different machine on every request and keeps nothing between them, so the particles would have to travel every tick, and the first request after an idle spell waits for a cold start measured in seconds or minutes. The live filter needs a pod; the batch jobs could go either way, and serverless would be cheaper for jobs run once a day.<sup class="fnr" id="fnr-10"><a href="#fn-10">10</a></sup></p>
+  </div>
+  <div class="fns"><ol>
+    <li id="fn-10"><span class="fnn">10</span><span>A serverless call is an HTTPS request with an API key, not a socket to a daemon. <code>cu.so</code> would need an HTTP client and the key kept out of the q session's history; a small Python worker image is the usual shape on the other side. Not built here. <a class="back" href="#fnr-10">↩</a></span></li>
+  </ol></div>
+</section>
+
+<!-- ───────────── MENU ───────────── -->
+<section class="part" id="menu">
+  <h2>What Else Runs on the Pod</h2>
+  <p class="lead">Once a q session can reach a GPU, the other papers in this series each have a job that is the GPU's shape: the same arithmetic over many paths, chains, draws or problems, with a pure-q answer already written to check against. Each card says which paper, what moves to the GPU, and whether it wants the live pod or a batch call.</p>
+  <div class="menu">
+    <div><h4>Exposure Paths</h4><span class="from">xva-ccr · Counterparty Risk and xVA</span><p>Hull–White rates and GBM EURUSD on a quarterly grid, every trade revalued on every path, then EE, PFE and CVA. From thousands of paths to millions, and the PFE tail stops wobbling.</p><span class="fit">Batch · cuRAND paths, one thread a path · check: EE and CVA against the q run's</span></div>
+    <div><h4>Monte Carlo VaR</h4><span class="from">var-agg · Market Risk VaR</span><p>Philox normals through the factor Cholesky into P&amp;L strips; 751 days of Cholesky factors in one batched cuSOLVER call. The paper's own size, 8 factors, will lose to q: the crossover is the result.</p><span class="fit">Batch · <code>.cu.normals</code>, <code>.cu.chol</code>, <code>.cu.mmu</code> · check: <code>.var.mc</code> on q's normals, exactly</span></div>
+    <div><h4>A Million Lives</h4><span class="from">path-sequence-risk · Path</span><p>The four bootstraps deal thirty years out again 2,000 times. On a GPU, a million: drawdown and time under water are scans along each path, one thread a path.</p><span class="fit">Batch · index lists on device, block scans · check: the 2,000-life quantiles</span></div>
+    <div><h4>Tempering Ladders</h4><span class="from">mcmc-slice-tempering · Chapter Four</span><p>Parallel tempering is a ladder of chains with swaps between neighbours. Run a ladder per symbol, or many ladders for the evidence, all at once.</p><span class="fit">Batch or live · one block a ladder · check: Chapter Four's brute-force evidence</span></div>
+    <div><h4>Thousands of Chains</h4><span class="from">mcmc-metropolis-hastings · Chapter One</span><p>Component-wise MH on the TCA posteriors, run as thousands of independent chains instead of one long one: R-hat and ESS from the spread across chains, in one launch.</p><span class="fit">Batch · one thread a chain · check: Chapter One's posterior means</span></div>
+    <div><h4>Weights, Thousands of Times</h4><span class="from">bayes-portfolio · Weights with Error Bars</span><p>Each posterior draw of μ and Σ is a QP; the error bars are the spread of their solutions. Thousands of small QPs at once, on OSQP's CUDA backend or cuOpt's QP solver.</p><span class="fit">Batch · batched QPs · check: the CPU error bars</span></div>
+    <div><h4>FFBS Across Symbols</h4><span class="from">bayes-hmm · Bayesian Weights with a Hidden State</span><p>Forward filtering, backward sampling, for every symbol and every Gibbs sweep in parallel; the forward pass is a scan of 2 × 2 products.</p><span class="fit">Batch · one block a symbol · check: the Gibbs run's regime probabilities</span></div>
+    <div><h4>The Filter, Live</h4><span class="from">mcmc-particle · Chapter Six</span><p>This document: resample-move for every symbol, behind the tickerplant, the particles resident on the card.</p><span class="fit">Live pod · the connector above · check: A1</span></div>
+  </div>
+  <h3 id="menu-order"><span class="n">·</span>The Order to Try Them</h3>
+  <p class="lead">The filter first, because it is the only one that needs the live wire and it exercises every part of it. Then Monte Carlo VaR, because its test is exact (q's normals through the GPU path must reproduce <code>.var.mc</code>) and its crossover is a clean picture. Then exposure paths, which is where a GPU's advantage is largest and least arguable. The rest reuse the same three primitives and can go to serverless.</p>
+</section>
+
+<!-- ───────────── MISTAKES ───────────── -->
+<section class="part" id="mistakes">
+  <h2>Twelve Ways to Get It Wrong</h2>
+  <p class="lead">Each of these produces a filter that runs, returns numbers that look like volatilities, and is wrong or slow for a reason the numbers do not show.</p>
+  <div class="mistakes"><div class="mistake"><div class="mn">01</div><div><h4>Floats where q has doubles</h4><p>A kernel in single precision agrees with <code>.pf.step</code> to about six digits, not twelve, and the log-likelihood drifts over thousands of ticks. Decide the precision on purpose and test it (<a href="#lab-d2">D2</a>).</p></div></div>
+    <div class="mistake"><div class="mn">02</div><div><h4>Sending the particles every tick</h4><p>N doubles per symbol per tick, across a continent, to save keeping them on the card. The state is the point of the daemon.</p></div></div>
+    <div class="mistake"><div class="mn">03</div><div><h4>One launch per symbol</h4><p>Each launch has a fixed cost. 500 launches of one block do the same work as one launch of 500 blocks, many times slower.</p></div></div>
+    <div class="mistake"><div class="mn">04</div><div><h4>Reusing a Philox counter</h4><p>Same seed, subsequence and offset on two ticks gives the same draws on both. Nothing errors; the noise is simply not noise. The tick counter is the offset (<a href="#lab-a2">A2</a>).</p></div></div>
+    <div class="mistake"><div class="mn">05</div><div><h4>The move without the transition</h4><p>Targeting the observation density alone pulls every particle toward one value. The cloud looks confident and is wrong (<a href="#lab-b2">B2</a>).</p></div></div>
+    <div class="mistake"><div class="mn">06</div><div><h4>ESS after resampling</h4><p>After resampling the weights are equal and the ESS is N, always. Compute it from the weights before.</p></div></div>
+    <div class="mistake"><div class="mn">07</div><div><h4>Two prints of one symbol in one round</h4><p>Both read the same state and the second overwrites the first. Split a batch into rounds, one print per symbol each (<code>rg.q</code>'s <code>k</code>).</p></div></div>
+    <div class="mistake"><div class="mn">08</div><div><h4>Nagle's algorithm on</h4><p>TCP holds small writes back hoping to merge them. The header and vectors are small writes; without <code>TCP_NODELAY</code> a request can wait for an acknowledgement before it leaves.</p></div></div>
+    <div class="mistake"><div class="mn">09</div><div><h4>Pageable host buffers</h4><p>A copy from ordinary memory is staged through a pinned buffer first. Allocate the daemon's buffers pinned, once, at the largest S.</p></div></div>
+    <div class="mistake"><div class="mn">10</div><div><h4>Quoting the kernel as the speed-up</h4><p>The kernel is the part that got faster. The round trip did not. The speed-up a desk sees is q's <code>\t</code> on a whole call (<a href="#lab-d1">D1</a>).</p></div></div>
+    <div class="mistake"><div class="mn">11</div><div><h4>The daemon on a public port</h4><p>An unauthenticated socket that accepts doubles and runs kernels, open to the internet. Bind to loopback and use the tunnel.</p></div></div>
+    <div class="mistake"><div class="mn">12</div><div><h4>Leaving the pod running</h4><p>The meter runs whether or not q is connected. Stop it at the end of every session; check the pod list before closing the laptop.</p></div></div></div>
+</section>
+
+<!-- ───────────── PRODUCTION ───────────── -->
+<section class="part" id="production">
+  <h2>Production Notes</h2>
+  <p class="lead">What changes when this stops being a lab. Three seams.</p>
+  <div class="logmodes">
+    <div id="pr-cost"><h4>THE METER RUNS</h4><p>A pod bills by the second from creation to termination, and a stopped pod still pays for its disk. For a desk, a reserved card beats on-demand; for a lab, a pod created at the start of a session and stopped at the end, with its volume kept, costs a few dollars a day of work.</p></div>
+    <div id="pr-sec"><h4>ONE PORT, LOOPBACK ONLY</h4><p><code>cudad</code> listens on 127.0.0.1. The only way in is the SSH tunnel, with a key. No market data identifiers need cross: slots are integers, and the symbol map stays in q. What the pod sees is returns indexed by number.</p></div>
+    <div><h4>MANY DESKS</h4><p>One daemon owns one card. A second subscriber is a second connection to the same daemon with its own slots, or a second pod. Rounds from two connections are serialised on one stream; separate streams are the next step if they contend.</p></div>
+  </div>
+  <div id="pr-state" class="shard-note">
+    <div class="note-title">When the Daemon Dies</div>
+    <p>The particles live only on the card, so a crashed daemon or a terminated pod loses every cloud. Two cheap defences. First, a slot can always be restarted from the stationary distribution, and a filter forgets its start within a few dozen ticks: after a restart, mark the <code>latent</code> rows for those ticks as warming up. Second, <code>.cu.get</code> returns a slot's cloud, so q can checkpoint the clouds every minute to the HDB and send them back with an init-from-data call after a restart. The first is enough for a lab; the second is what a desk would want.</p>
+  </div>
+</section>
+
+<!-- ───────────── FIVE RULES ───────────── -->
+<section class="part" id="five-rules">
+  <h2>Five Rules</h2>
+  <p class="lead">If you remember nothing else, remember these.</p>
+  <div class="rules"><div class="rule"><div class="rn">1</div><div><h4>State lives on the card</h4><p>Send inputs, return summaries. Anything proportional to the number of particles stays where it is computed.</p></div></div>
+    <div class="rule"><div class="rn">2</div><div><h4>One launch per round</h4><p>A block per symbol, a thread per particle, every symbol that printed in one kernel.</p></div></div>
+    <div class="rule"><div class="rn">3</div><div><h4>Same draws, same answer</h4><p>Before any timing, the GPU must reproduce the q reference on identical randomness. Everything else rests on A1.</p></div></div>
+    <div class="rule"><div class="rn">4</div><div><h4>Time the whole call</h4><p>The round trip is the price of q staying home. Quote what q sees, and show where the GPU starts to win.</p></div></div>
+    <div class="rule"><div class="rn">5</div><div><h4>Rent the right precision</h4><p>Develop on a cheap card; measure doubles on a card built for them; stop the pod when you stop.</p></div></div></div>
+</section>
+
+<!-- ───────────── APPENDIX ───────────── -->
+<section class="part" id="beyond">
+  <h2>Appendix</h2>
+  <p class="lead">Nothing in the main argument depends on this.</p>
+
+  <div class="lab" id="bx-pmmh">
+    <div class="notes">
+      <h3><span class="n">G1</span>PMMH, Many Filters at Once</h3>
+      <p>Chapter Six's particle marginal Metropolis–Hastings runs a whole filter for every proposed θ, one after another. On a GPU, run many: one block per chain, each block a full filter over the data, so a hundred chains of PMMH take about as long as one. It is batch work, not live, and the natural first serverless job: the request carries the returns and the proposals, the answer is the draws.</p>
+    </div>
+    <div class="cmds">
+      <div class="tbl"><table class="wide beyond"><thead><tr><th>Piece</th><th>Chapter Six</th><th>GPU</th></tr></thead><tbody>
+        <tr><td>Filter</td><td><code>.pf.llz</code>, serial over T and N</td><td>one block, serial over T, parallel over N</td></tr>
+        <tr><td>Chains</td><td>one</td><td>one block each</td></tr>
+        <tr><td>Proposal</td><td><code>.mc.brw</code></td><td>the same, drawn in q and sent</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+
+  <div class="lab" id="bx-var">
+    <div class="notes">
+      <h3><span class="n">G2</span>The Same Wire for VaR</h3>
+      <p>The connector is not specific to particles. Three more operations, each a header and vectors, give the VaR paper its GPU path: Philox normals, a batched Cholesky, and a matrix product. Its test is exact: feed q's own normals through the GPU path and match <code>.var.mc</code>; Cholesky against <code>.var.chol</code> to 10⁻¹².</p>
+    </div>
+    <div class="cmds">
+      <div class="code"><pre>.cu.normals:.cu.lib 2:(`cu_normals;3)       <span class="c">/ c;seed;n -&gt; n Philox normals</span>
+.cu.chol   :.cu.lib 2:(`cu_chol;3)          <span class="c">/ c;k;stack of k×k -&gt; factors (cusolverDnDpotrfBatched)</span>
+.cu.mmu    :.cu.lib 2:(`cu_mmu;3)           <span class="c">/ c;A;B -&gt; A mmu B (cuBLAS dgemm)</span></pre></div>
+    </div>
+  </div>
+
+  <div class="lab" id="bx-kx">
+    <div class="notes">
+      <h3><span class="n">G3</span>Beside KX's Module</h3>
+      <p>The two are complementary, not competing. KX's module is the right way to run a large join or sort on a GPU in q's own machine; this connector is a way to run your own kernel, with its own state, on a GPU somewhere else.</p>
+    </div>
+    <div class="cmds">
+      <div class="tbl"><table class="wide beyond"><thead><tr><th></th><th>KDB-X GPU Acceleration</th><th>this connector</th></tr></thead><tbody>
+        <tr><td>Where the GPU is</td><td>the machine q runs on</td><td>anywhere a tunnel reaches</td></tr>
+        <tr><td>What runs</td><td>qSQL subset, joins, sorts, <code>cov</code>, <code>cor</code>, tensors</td><td>any kernel you write</td></tr>
+        <tr><td>State between calls</td><td>GPU-resident columns</td><td>GPU-resident clouds</td></tr>
+        <tr><td>q on the GPU host</td><td>yes</td><td>no</td></tr>
+        <tr><td>Licence</td><td>KDB-X GPU Acceleration</td><td>none on the pod</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── REFERENCES ───────────── -->
+<section class="part" id="references">
+  <h2>References &amp; Further Reading</h2>
+  <p class="lead">KX's pages say what its GPU module does and where; the particle papers are the method; the CUDA pages are the parts list.</p>
+  <div class="refs">
+    <div class="span" style="font-family:var(--display);font-variant-caps:small-caps;letter-spacing:.035em;font-weight:600;font-size:18px;color:var(--fg)">KX GPU Acceleration</div>
+    <div class="refitem"><span class="rtag">product · KX</span><div><a href="https://kx.com/product/kdb-x-gpu/">KDB-X GPU Acceleration</a><p>The product page: qSQL, joins, sorts and simulations offloaded to NVIDIA GPUs from q.</p></div></div>
+    <div class="refitem"><span class="rtag">blog · KX</span><div><a href="https://kx.com/blog/whats-new-in-kdb-x-gpu-acceleration-nested-columns-profiling-and-performance-tuning/">What's new in KDB-X GPU Acceleration: nested columns, profiling, and performance tuning</a><p>Nested columns on the GPU and profiling APIs for Nsight Systems.</p></div></div>
+    <div class="refitem"><span class="rtag">docs · KX</span><div><a href="https://code.kx.com/kdb-x/modules/gpu/introduction.html">GPU module: Introduction</a><p>On-device and on-host data, mixed residency, the supported operations.</p></div></div>
+    <div class="refitem"><span class="rtag">docs · KX</span><div><a href="https://code.kx.com/kdb-x/modules/gpu/quickstart/quickstart.html">Quickstart</a> · <a href="https://code.kx.com/kdb-x/modules/gpu/quickstart/gpu-env.html">GPU environment</a> · <a href="https://code.kx.com/kdb-x/modules/gpu/quickstart/kdb-env.html">KDB-X environment</a><p>Drivers, CUDA 13.1, cuBLAS, cuSOLVER and cuRAND runtimes, the NVIDIA container toolkit; examples on four L4s.</p></div></div>
+    <div class="refitem"><span class="rtag">docs · KX</span><div><a href="https://code.kx.com/kdb-x/modules/gpu/examples.html">Examples</a> · <a href="https://code.kx.com/kdb-x/modules/gpu/reference.html">Reference</a> · <a href="https://code.kx.com/kdb-x/modules/gpu/troubleshooting-errors.html">Troubleshooting errors</a><p>The <code>.gpu</code> API: transfer, joins, sorting, statistics, device control and <code>.gpu.tensor</code>; <code>mmu</code> is not overloaded for GPU objects.</p></div></div>
+    <div class="refitem"><span class="rtag">whitepaper · KX</span><div>GPU-Accelerated Query Execution in KDB-X<p>The module's architecture, execution model and the NYSE TAQ query suite on one to four GPUs; where transfer costs and indexing limits leave the CPU ahead.</p></div></div>
+    <div class="refitem"><span class="rtag">article · KX</span><div><a href="https://kx.com/products/kdb-x-gpu-acceleration/">Processing Under Pressure: Accelerating Capital Markets Workloads with CPU + GPU Compute</a><p>Dual compute: which workloads to move, and why to benchmark your own.</p></div></div>
+
+    <div class="span" style="font-family:var(--display);font-variant-caps:small-caps;letter-spacing:.035em;font-weight:600;font-size:18px;margin-top:10px;color:var(--fg)">Particles on GPUs</div>
+    <div class="refitem"><span class="rtag">paper</span><div><span style="color:var(--fg);font-weight:600">Gilks, W. R., &amp; Berzuini, C. (2001).</span> Following a moving target — Monte Carlo inference for dynamic Bayesian models. <i>Journal of the Royal Statistical Society B</i>, 63(1), 127–146.<p>Resample-move: MCMC steps inside a particle filter, with an invariant kernel.</p></div></div>
+    <div class="refitem"><span class="rtag">paper</span><div><span style="color:var(--fg);font-weight:600">Andrieu, C., Doucet, A., &amp; Holenstein, R. (2010).</span> Particle Markov chain Monte Carlo methods. <i>Journal of the Royal Statistical Society B</i>, 72(3), 269–342.<p>PMMH and particle Gibbs; Chapter Six's methods and G1's.</p></div></div>
+    <div class="refitem"><span class="rtag">paper</span><div><span style="color:var(--fg);font-weight:600">Lee, A., Yau, C., Giles, M. B., Doucet, A., &amp; Holmes, C. C. (2010).</span> On the utility of graphics cards to perform massively parallel simulation of advanced Monte Carlo methods. <i>Journal of Computational and Graphical Statistics</i>, 19(4), 769–789.</div></div>
+    <div class="refitem"><span class="rtag">paper</span><div><span style="color:var(--fg);font-weight:600">Murray, L. M., Lee, A., &amp; Jacob, P. E. (2016).</span> Parallel resampling in the particle filter. <i>Journal of Computational and Graphical Statistics</i>, 25(3), 789–805.</div></div>
+    <div class="refitem"><span class="rtag">paper</span><div><span style="color:var(--fg);font-weight:600">Salmon, J. K., Moraes, M. A., Dror, R. O., &amp; Shaw, D. E. (2011).</span> Parallel random numbers: as easy as 1, 2, 3. <i>Proceedings of SC11</i>.<p>Philox and the counter-based generators.</p></div></div>
+    <div class="refitem"><span class="rtag">companion</span><div><a href="https://rohanshiloh.github.io/mcmc-particle/">MCMC Sampling with q/KDB+ · Chapter Six: Latent States, Online</a><p><code>pf.q</code>, <code>models.q</code> and <code>rt.q</code>: the CPU reference for every lab.</p></div></div>
+
+    <div class="span" style="font-family:var(--display);font-variant-caps:small-caps;letter-spacing:.035em;font-weight:600;font-size:18px;margin-top:10px;color:var(--fg)">CUDA, Solvers and Runpod</div>
+    <div class="refitem"><span class="rtag">docs · NVIDIA</span><div><a href="https://docs.nvidia.com/cuda/curand/">cuRAND</a> · <a href="https://docs.nvidia.com/cuda/cusolver/">cuSOLVER</a> · <a href="https://docs.nvidia.com/cuda/cublas/">cuBLAS</a> · <a href="https://nvidia.github.io/cccl/cub/">CUB</a><p>Philox, batched Cholesky, dgemm, and the block reductions, scans and sorts the kernel uses.</p></div></div>
+    <div class="refitem"><span class="rtag">solver · OSQP</span><div><a href="https://osqp.org/docs/backends/index.html">OSQP algebra backends</a> · <a href="https://github.com/osqp/cuosqp">osqp/cuosqp</a><p>OSQP 1.x builds against builtin, MKL or CUDA algebra; the CUDA backend uses an indirect solver. For the batched QPs in the menu.</p></div></div>
+    <div class="refitem"><span class="rtag">solver · NVIDIA</span><div><a href="https://github.com/NVIDIA/cuopt">NVIDIA cuOpt</a><p>Open-source GPU LP and QP with a C API; QP generally available since 26.02.</p></div></div>
+    <div class="refitem"><span class="rtag">platform</span><div><a href="https://docs.runpod.io/">Runpod documentation</a> · <a href="https://agents.runpod.io/">Runpod agent setup</a><p>Pods, serverless endpoints, and the MCP connector used to create and stop them.</p></div></div>
+    <div class="refitem"><span class="rtag">c · KX</span><div><a href="https://code.kx.com/q/interfaces/using-c-functions/">Using C/C++ functions — KX</a><p><code>2:</code>, <code>k.h</code> and the K object: everything <code>cu.so</code> relies on.</p></div></div>
+  </div>
+</section>
+
+<footer>
+  <span class="ok">cuda-q</span> — a CUDA connector for q/kdb+: a socket client q loads with <code>2:</code>, a daemon on a rented GPU, and resample-move for every symbol in one launch. A companion to <a href="https://rohanshiloh.github.io/mcmc-particle/"><i>MCMC Chapter Six</i></a>. rohanshiloh@outlook.com
+</footer>
+</div>
+<a class="totop" href="#contents">↑ Contents</a>
+<script>
+window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},options:{skipHtmlTags:['script','style','textarea','pre','code']},svg:{fontCache:'global'}};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" defer></script>
+<script>
+(function(){
+  var root=document.documentElement, btn=document.getElementById('themebtn'), order=['auto','light','dark'];
+  function get(){try{return localStorage.getItem('cuq-theme')||'auto'}catch(e){return 'auto'}}
+  function apply(t){ if(t==='auto'){root.removeAttribute('data-theme')}else{root.setAttribute('data-theme',t)} if(btn)btn.textContent='Theme: '+t; }
+  var cur=get(); if(cur!=='auto')apply(cur);
+  if(btn)btn.addEventListener('click',function(){cur=order[(order.indexOf(cur)+1)%3];apply(cur);try{localStorage.setItem('cuq-theme',cur)}catch(e){}});
+  var eb=document.getElementById('expandbtn');
+  if(eb)eb.addEventListener('click',function(){var d=document.querySelectorAll('details.srcfile'),open=eb.textContent.indexOf('Expand')===0;
+    for(var i=0;i<d.length;i++)d[i].open=open; eb.textContent=open?'Collapse all files':'Expand all files';});
+})();
+</script>
+<script>
+/* q syntax highlighting: keywords from the q language files, minus this stack's column names */
+(function(){
+  var KW=new Set("abs acos aj aj0 ajf ajf0 all and any asc asin asof atan attr avg avgs bin by ceiling cols cor cos count cov cross csv cut delete deltas desc dev differ distinct div do dsave each ej ema enlist eval except exec exit exp fby fills first fkeys flip floor from get getenv group gtime hclose hcount hdel hopen hsym iasc idesc if ij ijf in insert inter inv key keys last like lj load log lower lsq ltime ltrim mavg max maxs mcount md5 mdev med meta min mins mmax mmin mmu mod msum neg next not null or over parse peach pj plist prd prds prev prior rand rank ratios raze read0 read1 reciprocal reval reverse rload rotate rsave rtrim save scan scov sdev select set setenv show signum sin sqrt ss ssr sublist sum sums sv svar system tables tan til trim type uj ujf ungroup union update upper upsert value var view views vs wavg where while within wj wj1 wsum ww xasc xbar xcol xcols xdesc xexp xgroup xkey xlog xprev xrank".split(" "));
+  var RE=/("(?:\\.|[^"\\])*")|((?:^|(?<=[ \t]))\/(?![:\\]).*)|(^q\)+)|(`[\w.:\/]*)|((?<![\w`])\.[A-Za-z]\w*(?:\.\w+)*)|((?<![\w.`])-?\d[\w:.]*)|((?<![\w.`])[a-z]\w*)|(^\\\w*)/gm;
+  var CLS=[null,"s","c","p","y","z","d","k","z"];
+  function hl(node){
+    var t=node.nodeValue, out=document.createDocumentFragment(), last=0, m, hit=false; RE.lastIndex=0;
+    while((m=RE.exec(t))){
+      var g=1; while(g<CLS.length && m[g]===undefined) g++;
+      if(g===7 && !KW.has(m[0])) continue;
+      if(m.index>last) out.appendChild(document.createTextNode(t.slice(last,m.index)));
+      var sp=document.createElement("span"); sp.className=CLS[g]; sp.textContent=m[0]; out.appendChild(sp);
+      last=m.index+m[0].length; hit=true;
+      if(m[0].length===0) RE.lastIndex++;
+    }
+    if(!hit) return;
+    if(last<t.length) out.appendChild(document.createTextNode(t.slice(last)));
+    node.parentNode.replaceChild(out,node);
+  }
+  document.querySelectorAll(".code pre").forEach(function(pre){
+    if(pre.dataset.lang) return;   /* C, shell and Python are not q */
+    var first=pre.textContent.replace(/^\s+/,"").split("\n")[0];
+    if(/^(#!|---|mkdir|\$ |exec-tca-stack\/|cd |git |printf )/.test(first)) return;
+    var w=document.createTreeWalker(pre,NodeFilter.SHOW_TEXT,{acceptNode:function(n){return n.parentNode.closest(".c,.s,.k,.y,.z,.d,.p")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}});
+    var ns=[]; while(w.nextNode()) ns.push(w.currentNode); ns.forEach(hl);
+  });
+})();
+</script>
+<script>
+document.documentElement.lang='en';
+document.querySelectorAll('.code').forEach(function(box){
+  var b=document.createElement('button');b.type='button';b.textContent='Copy';box.appendChild(b);
+  b.addEventListener('click',function(){
+    var pre=box.querySelector('pre'),t=pre.innerText;
+    var done=function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1400)};
+    var sel=function(){var r=document.createRange();r.selectNodeContents(pre);var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected'};
+    try{navigator.clipboard.writeText(t).then(done,sel)}catch(e){sel()}
+  });
+});
+</script>
+</body></html>
