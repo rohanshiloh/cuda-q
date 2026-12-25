@@ -241,6 +241,7 @@ mjx-container svg{max-width:100%}
 <style>
 /* cuda-q: note colours, footnotes at the foot of each part, diagrams */
 #licence{--bar:var(--rose);background:var(--rose-t)!important}
+#rule{--bar:var(--sage);background:var(--sage-t)!important}
 #status{--bar:var(--apricot);background:var(--apricot-t)!important}
 #fp64{--bar:var(--lav);background:var(--lav-t)!important}
 #serverless{--bar:var(--euc);background:var(--euc-t)!important}
@@ -279,10 +280,10 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   <div class="meta">KDB-X Community Edition · macOS<br>Runpod pod · RTX 4090 → A100<br>~/Code/cuda-q<br>CUDA · FP64 · Philox<br><button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Theme: auto</button></div>
 </header>
 
-<p class="abstract">Four of the papers in this series shrink a loop to fit one core: 500 particles a symbol in the live filter, eight factors in Monte Carlo VaR, 2,000 paths in the xVA exposure engine, 2,000 lives in the path bootstrap. Each has a map-reduce shape: map one calculation over particles, draws, paths or lives onto cores on the GPU and then reduce to a quantile, a mean or a weight. This document builds one connector that serves all four. q stays on a Mac, where its licence lives, and loads a small compiled library with <code>2:</code>; the library sends typed vectors down an SSH tunnel to a daemon on a rented NVIDIA card. The daemon keeps a table of operations, each a kernel with a name, and a table of handles, buffers that stay in GPU memory between calls. A new task is a new kernel and one line of q; the wire, the daemon and the tests do not change. Four building blocks come first (random normals, matrix products, batched Cholesky, handles), then the four tasks, each checked against the pure-q code it replaces. KX's GPU module does none of this: it accelerates qSQL on a GPU in q's own machine.</p>
+<p class="abstract">Four of the papers in this series shrink a loop to fit one core: 500 particles a symbol in the live filter, eight factors in Monte Carlo VaR, 2,000 paths in the xVA exposure engine, 2,000 lives in the path bootstrap. Each has a map-reduce shape: map one calculation over particles, draws, paths or lives onto cores on the GPU and then reduce to a quantile, a mean or a weight. This document builds one connector that serves all four. q stays on a Mac, where its licence lives, and loads a small compiled library with <code>2:</code>; the library sends typed vectors down an SSH tunnel to a daemon on a rented NVIDIA card. The daemon keeps a table of operations, each a kernel with a name, and a table of handles, buffers that stay in GPU memory between calls. A new task is a new kernel and one line of q; the wire, the daemon and the tests do not change. Four building blocks come first (random normals, matrix products, batched Cholesky, handles), then the four tasks, each checked against the pure-q code it replaces. KX's GPU module does none of this: it accelerates qSQL on a GPU in q's own machine. One rule decides whether any of it is worth doing: a GPU at the end of a wire pays only when a job computes a great deal for every byte it sends. Three of the four tasks do outright, and VaR does once its pricing moves to the card; a billion-row as-of join does not, and is the counterexample. And every task is timed against the honest alternative, q's own <code>peach</code> across the Mac's cores.</p>
 
 <nav class="toc" id="contents" aria-label="Contents">
-  <div><h4><a href="#intro">Why a GPU Behind q</a></h4><ol><li><a href="#intro-four"><span class="tn">1</span>Four Loops, Shrunk to Fit</a></li><li><a href="#intro-kx"><span class="tn">2</span>Where KX Stops</a></li><li><a href="#licence"><span class="tn">3</span>q Stays Home</a></li><li><a href="#status"><span class="tn">4</span>What Is Measured</a></li></ol></div>
+  <div><h4><a href="#intro">Why a GPU Behind q</a></h4><ol><li><a href="#intro-four"><span class="tn">1</span>Four Loops, Shrunk to Fit</a></li><li><a href="#intro-rule"><span class="tn">2</span>The Rule: Compute per Byte</a></li><li><a href="#intro-kx"><span class="tn">3</span>Where KX Stops</a></li><li><a href="#licence"><span class="tn">4</span>q Stays Home</a></li><li><a href="#status"><span class="tn">5</span>What Is Measured</a></li></ol></div>
   <div><h4><a href="#glossary">The Vocabulary</a></h4><ol><li><a href="#glossary"><span class="tn">·</span>26 terms, one page</a></li></ol></div>
   <div><h4><a href="#overview">How It Fits Together</a></h4><ol><li><a href="#arch"><span class="tn">◇</span>Two Machines, One Tunnel</a></li><li><a href="#ov-ops"><span class="tn">◇</span>The Op Table</a></li><li><a href="#ov-handles"><span class="tn">◇</span>Handles: State on the Card</a></li><li><a href="#ov-wire"><span class="tn">◇</span>The Wire</a></li></ol></div>
   <div><h4><a href="#source">The Connector</a></h4><ol><li><a href="#src-tree">The Tree</a></li><li><a href="#src-cuq">cu.q</a></li><li><a href="#src-c">c/cu.c</a></li><li><a href="#src-d">daemon/cudad.cu</a></li><li><a href="#src-add">Adding an Op</a></li></ol></div>
@@ -292,7 +293,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   <div class="toc-labs"><h4><a href="#part2">II · Monte Carlo VaR</a></h4><ol><li><a href="#part2"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-v1"><span class="tn">V1</span>q's Normals, q's Strips</a></li><li><a href="#lab-v2"><span class="tn">V2</span>The Crossover</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#part3">III · Exposure Paths</a></h4><ol><li><a href="#part3"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-x1"><span class="tn">X1</span>The Same 2,000 Paths</a></li><li><a href="#lab-x2"><span class="tn">X2</span>A Million Paths</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#part4">IV · A Million Lives</a></h4><ol><li><a href="#part4"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-p1"><span class="tn">P1</span>The Same Lives</a></li><li><a href="#lab-p2"><span class="tn">P2</span>When the Bands Settle</a></li></ol></div>
-  <div><h4><a href="#perf">Where the Time Goes</a></h4><ol><li><a href="#lab-d1"><span class="tn">D1</span>A Call, Taken Apart</a></li><li><a href="#lab-d2"><span class="tn">D2</span>4090 against A100</a></li></ol></div>
+  <div><h4><a href="#perf">Where the Time Goes</a></h4><ol><li><a href="#lab-d1"><span class="tn">D1</span>A Call, Taken Apart</a></li><li><a href="#lab-d2"><span class="tn">D2</span>4090 against A100</a></li><li><a href="#lab-d3"><span class="tn">D3</span>Against peach</a></li></ol></div>
   <div><h4><a href="#silicon">Choosing the Silicon</a></h4><ol><li><a href="#fp64"><span class="tn">·</span>Why FP64 Decides</a></li><li><a href="#fig-fp64"><span class="tn">·</span>The Cards</a></li><li><a href="#serverless"><span class="tn">·</span>Pod or Serverless</a></li></ol></div>
   <div><h4><a href="#next">Next on the Wire</a></h4><ol><li><a href="#next"><span class="tn">·</span>Five more jobs</a></li></ol></div>
   <div><h4><a href="#mistakes">Twelve Ways to Get It Wrong</a></h4><ol><li><a href="#mistakes"><span class="tn">·</span>The checklist</a></li></ol></div>
@@ -320,12 +321,29 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
       <tr><td><a href="https://rohanshiloh.github.io/path-sequence-risk/">Risk Path Pt IV</a></td><td><code>.path.lives</code></td><td>lives × days</td><td>2,000 lives</td><td>Part IV: bootstraps and drawdowns</td></tr>
     </tbody></table></div>
 
-  <h3 id="intro-kx"><span class="n">2</span>Where KX Stops</h3>
-  <p><span class="mnote"><b>What KX ships.</b> Data to and from the GPU, a restricted qSQL, sorts, as-of and window joins, <code>cov</code>, <code>cor</code>, and a <code>.gpu.tensor</code> area with arithmetic, reductions, <code>inv</code> and PCA. No solvers, no user kernels.</span>KDB-X GPU Acceleration moves columns into GPU memory and runs qSQL-style queries, joins and sorts there, from q, through the C API. It is the right tool for a multi-billion-row as-of join. It assumes the GPU is in the machine q runs on: its setup pages walk through drivers and CUDA 13.1 on a Linux host, and name no cloud provider.<sup class="fnr" id="fnr-k1"><a href="#fn-k1">1</a></sup> Its API has no way to run your own kernel, and q primitives cannot see inside its GPU objects. The four loops above need exactly what is missing: custom kernels, state that persists between calls, and a GPU somewhere else.</p>
+  <h3 id="intro-rule"><span class="n">2</span>The Rule: Compute per Byte</h3>
+  <div id="rule" class="shard-note">
+    <div class="note-title">A Remote GPU Pays Only When the Work Dwarfs the Wire</div>
+    <p>Every byte q sends crosses an internet link to reach the card, and every call pays a round trip before it does any work. So the question for any job is not "is it parallel?" but "how much does it compute for each byte it sends and receives?" When the answer is a lot, the wire disappears into the noise. When it is a little, the GPU spends its life waiting for the network, and q on the Mac would have finished first.</p>
+  </div>
+  <p><span class="mnote"><b>Why the vendors exist.</b> Runpod's and Lambda's customers keep their data in the same cloud as the GPUs, so the wire is a data-centre network, not a home connection. The KDB-X licence is what keeps q, and its data, at home here.<sup class="fnr" id="fnr-k6"><a href="#fn-k6">1</a></sup></span>Three of the four tasks send little, compute much and return little; VaR returns its moves, because the paper's pricing stays in q, and that makes it the closest call of the four. The table puts numbers on it. The last row is the job that looks like the obvious GPU benchmark and is the worst possible fit for this design: an as-of join is a binary search per row, so it does almost nothing per byte, and a billion rows of two tables is tens of gigabytes that would take most of an hour to upload. The GPU would finish its part in a fraction of a second and wait the rest of the hour.</p>
+  <div class="tbl"><table class="wide">
+    <thead><tr><th>Job</th><th>Sent</th><th>Returned</th><th>Work on the card</th><th>Fit</th></tr></thead>
+    <tbody>
+      <tr><td>I · filter</td><td>20 B a symbol a tick</td><td>48 B a symbol</td><td>N particles × k moves, every symbol</td><td><span class="chip yes">good</span></td></tr>
+      <tr><td>II · VaR</td><td>an 8 × 8 covariance</td><td>the moves, n × k doubles: 64 MB at 10⁶ × 8. The one heavy return; pricing on the card would cut it to quantiles</td><td>millions of correlated draws</td><td><span class="chip no">fair</span></td></tr>
+      <tr><td>III · xVA</td><td>a dozen parameters and eight trades</td><td>three profiles × 20 dates × 3 sets</td><td>a million paths, every trade revalued on each</td><td><span class="chip yes">good</span></td></tr>
+      <tr><td>IV · bootstrap</td><td>60 kB of returns, once</td><td>four numbers a life, or their quantiles</td><td>a million lives × 7,560 days</td><td><span class="chip yes">good</span></td></tr>
+      <tr><td>Billion-row as-of join</td><td>tens of GB</td><td>a column per trade</td><td>one binary search per row</td><td><span class="chip no">wrong</span></td></tr>
+    </tbody></table></div>
+  <p>The fair comparison is also not q on one thread. q's <code>peach</code> spreads a function over secondary threads (<code>q -s 12</code>), one per core, and a Mac with a dozen performance cores runs a parallel loop roughly a dozen times faster than one thread. Every part below times three things: q on one thread, q with <code>peach</code> on the Mac, and the GPU call, round trip included. <a href="#lab-d3">D3</a> collects them. Where <code>peach</code> wins, the paper says so.</p>
+
+  <h3 id="intro-kx"><span class="n">3</span>Where KX Stops</h3>
+  <p><span class="mnote"><b>What KX ships.</b> Data to and from the GPU, a restricted qSQL, sorts, as-of and window joins, <code>cov</code>, <code>cor</code>, and a <code>.gpu.tensor</code> area with arithmetic, reductions, <code>inv</code> and PCA. No solvers, no user kernels.</span>KDB-X GPU Acceleration moves columns into GPU memory and runs qSQL-style queries, joins and sorts there, from q, through the C API. It is the right tool for a multi-billion-row as-of join. It assumes the GPU is in the machine q runs on: its setup pages walk through drivers and CUDA 13.1 on a Linux host, and name no cloud provider.<sup class="fnr" id="fnr-k1"><a href="#fn-k1">2</a></sup> Its API has no way to run your own kernel, and q primitives cannot see inside its GPU objects. The four loops above need exactly what is missing: custom kernels, state that persists between calls, and a GPU somewhere else.</p>
 
   <div id="licence" class="shard-note">
     <div class="note-title">q Stays Home</div>
-    <p>The KDB-X licence this stack runs on cannot be put on a rented server.<sup class="fnr" id="fnr-k2"><a href="#fn-k2">2</a></sup> And the Mac it runs on cannot hold an NVIDIA card: Apple silicon has no external GPU support and macOS has no CUDA. So the obvious design, a shared library that calls CUDA inside the q process, is out. The library q loads with <code>2:</code> is instead a thin network client, <code>cu.so</code>, with no CUDA in it. It builds with Apple clang. The CUDA lives in a daemon, <code>cudad</code>, on the pod, with no q in it. Nothing crosses the boundary except typed vectors.</p>
+    <p>The KDB-X licence this stack runs on cannot be put on a rented server.<sup class="fnr" id="fnr-k2"><a href="#fn-k2">3</a></sup> And the Mac it runs on cannot hold an NVIDIA card: Apple silicon has no external GPU support and macOS has no CUDA. So the obvious design, a shared library that calls CUDA inside the q process, is out. The library q loads with <code>2:</code> is instead a thin network client, <code>cu.so</code>, with no CUDA in it. It builds with Apple clang. The CUDA lives in a daemon, <code>cudad</code>, on the pod, with no q in it. Nothing crosses the boundary except typed vectors.</p>
   </div>
 
   <div id="status" class="shard-note">
@@ -334,8 +352,9 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   </div>
 
   <div class="fns"><ol>
-    <li id="fn-k1"><span class="fnn">1</span><span>The GPU setup page's examples run on four L4 cards; the only hint of a cloud is a kernel version string ending in <code>-aws</code>. The introduction and reference pages mention no provider either. <a class="back" href="#fnr-k1">↩</a></span></li>
-    <li id="fn-k2"><span class="fnn">2</span><span>So the licence boundary is also the network boundary: q and its data on one side, CUDA on the other. That turns out to be a clean split for other reasons too (<a href="#pr-sec">Production</a>). <a class="back" href="#fnr-k2">↩</a></span></li>
+    <li id="fn-k6"><span class="fnn">1</span><span>The same design with q in the cloud beside the card, which a commercial KDB-X licence allows, would remove the wire altogether; KX's GPU module is that design. <a class="back" href="#fnr-k6">↩</a></span></li>
+    <li id="fn-k1"><span class="fnn">2</span><span>The GPU setup page's examples run on four L4 cards; the only hint of a cloud is a kernel version string ending in <code>-aws</code>. The introduction and reference pages mention no provider either. <a class="back" href="#fnr-k1">↩</a></span></li>
+    <li id="fn-k2"><span class="fnn">3</span><span>So the licence boundary is also the network boundary: q and its data on one side, CUDA on the other. That turns out to be a clean split for other reasons too (<a href="#pr-sec">Production</a>). <a class="back" href="#fnr-k2">↩</a></span></li>
   </ol></div>
 </section>
 
@@ -436,9 +455,9 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   </figure>
 
   <h3 id="ov-wire"><span class="n">3</span>The Wire</h3>
-  <p><span class="mnote"><b>Byte order.</b> Both ends are little-endian (x86-64 on the pod, arm64 on the Mac), so numbers go as raw bytes.<sup class="fnr" id="fnr-k3"><a href="#fn-k3">3</a></sup></span>A request is a header, <code>op</code> and <code>nargs</code> as unsigned 32-bit integers, then each argument as a small descriptor followed by its bytes. The descriptor is q's own type code, a shape, and a length: type 9 with shape <code>(n)</code> is a float vector; type 9 with shape <code>(r;c)</code> is a matrix, sent row by row; type −7 is a long atom; a handle is its id with a flag. The reply is a status and a list of results in the same form, or a status and an error message that <code>cu.so</code> turns into a q signal. There is no other framing and no serialisation library: q already knows every type, so the client writes the bytes it has.</p>
+  <p><span class="mnote"><b>Byte order.</b> Both ends are little-endian (x86-64 on the pod, arm64 on the Mac), so numbers go as raw bytes.<sup class="fnr" id="fnr-k3"><a href="#fn-k3">4</a></sup></span>A request is a header, <code>op</code> and <code>nargs</code> as unsigned 32-bit integers, then each argument as a small descriptor followed by its bytes. The descriptor is q's own type code, a shape, and a length: type 9 with shape <code>(n)</code> is a float vector; type 9 with shape <code>(r;c)</code> is a matrix, sent row by row; type −7 is a long atom; a handle is its id with a flag. The reply is a status and a list of results in the same form, or a status and an error message that <code>cu.so</code> turns into a q signal. There is no other framing and no serialisation library: q already knows every type, so the client writes the bytes it has.</p>
   <div class="fns"><ol>
-    <li id="fn-k3"><span class="fnn">3</span><span>A big-endian client would need a swap; there is none in sight. <a href="#bx-wire">G2</a> says why the wire is not q's own IPC format. <a class="back" href="#fnr-k3">↩</a></span></li>
+    <li id="fn-k3"><span class="fnn">4</span><span>A big-endian client would need a swap; there is none in sight. <a href="#bx-wire">G2</a> says why the wire is not q's own IPC format. <a class="back" href="#fnr-k3">↩</a></span></li>
   </ol></div>
 </section>
 
@@ -609,7 +628,7 @@ q)\t:1000 .cu.call[c;`ops;()]              <span class="c">/ ms for 1,000 empty 
     <div class="notes">
       <h3><span class="n">K2</span>Philox Normals</h3>
       <div class="where">Run in <span class="tag tsh">Q</span> and <span class="tag tany">POD</span></div>
-      <p><code>normals</code> fills a buffer from Philox4x32-10, a counter-based generator: draw k of stream s is a pure function of (seed, s, k), so no state needs saving and no two threads ever share a draw.<sup class="fnr" id="fnr-k4"><a href="#fn-k4">4</a></sup> Check the device against cuRAND's host generator with the same seed, then the first four moments and the lag-one correlation from q.</p>
+      <p><code>normals</code> fills a buffer from Philox4x32-10, a counter-based generator: draw k of stream s is a pure function of (seed, s, k), so no state needs saving and no two threads ever share a draw.<sup class="fnr" id="fnr-k4"><a href="#fn-k4">5</a></sup> Check the device against cuRAND's host generator with the same seed, then the first four moments and the lag-one correlation from q.</p>
       <p class="notice"><b>Record:</b> device against host, equal bit for bit; mean, variance, skew and excess kurtosis of 10⁷ draws, each within three standard errors of 0, 1, 0, 0.</p>
     </div>
     <div class="cmds">
@@ -654,7 +673,7 @@ q)max abs raze raze L-.var.chol each S</pre></div>
     </div>
   </div>
   <div class="fns"><ol>
-    <li id="fn-k4"><span class="fnn">4</span><span>Salmon, Moraes, Dror and Shaw (2011). Each op that draws gives each thread its own subsequence and advances an offset per call, so two calls, two threads or two symbols never reuse a counter. <a class="back" href="#fnr-k4">↩</a></span></li>
+    <li id="fn-k4"><span class="fnn">5</span><span>Salmon, Moraes, Dror and Shaw (2011). Each op that draws gives each thread its own subsequence and advances an offset per call, so two calls, two threads or two symbols never reuse a counter. <a class="back" href="#fnr-k4">↩</a></span></li>
   </ol></div>
 </section>
 
@@ -665,7 +684,7 @@ q)max abs raze raze L-.var.chol each S</pre></div>
   <div class="cols">
     <div class="col">
       <div class="step" id="step-01"><h3><span class="n">01</span>Account and Connector</h3><p>A Runpod account with prepaid credit, and Runpod's MCP connector added to the assistant, so pods can be listed, created, inspected and stopped from the conversation. An empty pod list is the check that it works.</p></div>
-      <div class="step" id="step-02"><h3><span class="n">02</span>Create the Pod</h3><p>One RTX 4090 on Secure Cloud, from a CUDA <i>devel</i> image so <code>nvcc</code>, cuBLAS, cuSOLVER, cuRAND and CUB are already there. It bills by the second from creation. Read the price from the catalog when you create it; on 25 December 2026 it was $0.89 an hour.<sup class="fnr" id="fnr-k5"><a href="#fn-k5">5</a></sup></p></div>
+      <div class="step" id="step-02"><h3><span class="n">02</span>Create the Pod</h3><p>One RTX 4090 on Secure Cloud, from a CUDA <i>devel</i> image so <code>nvcc</code>, cuBLAS, cuSOLVER, cuRAND and CUB are already there. It bills by the second from creation. Read the price from the catalog when you create it; on 25 December 2026 it was $0.89 an hour.<sup class="fnr" id="fnr-k5"><a href="#fn-k5">6</a></sup></p></div>
       <div class="step" id="step-03"><h3><span class="n">03</span>Build the Daemon</h3><p>On the pod: clone the repo, check the compiler, build for the card (<code>sm_89</code> for the 4090, <code>sm_80</code> for an A100), start the daemon on loopback.</p>
         <div class="code"><pre data-lang="sh">cd /workspace &amp;&amp; git clone https://github.com/rohanshiloh/cuda-q.git
 cd /workspace/cuda-q &amp;&amp; nvidia-smi &amp;&amp; nvcc --version
@@ -688,7 +707,7 @@ q).cu.close c</pre></div></div>
     </div>
   </div>
   <div class="fns"><ol>
-    <li id="fn-k5"><span class="fnn">5</span><span>Read from Runpod's GPU catalog on 25 December 2026, Secure Cloud, one GPU: RTX 4090 $0.89, L4 $0.69, A100 SXM 80 GB $2.19, H100 80 GB HBM3 $4.39 an hour; 4090 stock was marked low. Prices move; read them again before creating anything. <a class="back" href="#fnr-k5">↩</a></span></li>
+    <li id="fn-k5"><span class="fnn">6</span><span>Read from Runpod's GPU catalog on 25 December 2026, Secure Cloud, one GPU: RTX 4090 $0.89, L4 $0.69, A100 SXM 80 GB $2.19, H100 80 GB HBM3 $4.39 an hour; 4090 stock was marked low. Prices move; read them again before creating anything. <a class="back" href="#fnr-k5">↩</a></span></li>
   </ol></div>
 </section>
 
@@ -698,7 +717,7 @@ q).cu.close c</pre></div></div>
   <p class="lead"><span class="mnote"><b>Companion.</b> <code>pf.q</code>, <code>models.q</code> and <code>rt.q</code> in <a href="https://rohanshiloh.github.io/mcmc-particle/">mcmc-particle</a> are the reference. Every result here is checked against them on the same draws.</span><a href="https://rohanshiloh.github.io/mcmc-particle/"><i>MCMC Sampling with q/KDB+</i>, Chapter Six: Latent States, Online</a> keeps a particle cloud for every symbol and runs a bootstrap step on each print, on the q thread. This part moves the clouds onto the card as one handle, and runs one tick of <b>resample-move</b> for every symbol that printed in one kernel: propagate, weigh, resample, then a few Metropolis–Hastings steps to refresh the survivors. Of the four tasks it is the only live one, and the only one whose state must stay on the card between calls; it exercises every part of the connector.</p>
 
   <h3 id="p1-batch"><span class="n">1</span>Is MCMC Always Batch?</h3>
-  <p><span class="mnote"><b>Two answers.</b> Classical MCMC targets one fixed posterior. Sequential Monte Carlo targets a sequence of posteriors, one per observation, and is built for streams. Resample-move puts MCMC steps inside SMC.</span>Classical Metropolis–Hastings samples from one posterior given one dataset. A new tick changes the posterior, so the chain has to start again or be started from where it stopped: a <b>warm start</b>, which is approximate, because the chain has not converged to the new target when you read it. The method built for streams is the particle filter, which updates its approximation one observation at a time. Its weakness is that after resampling many particles are copies of a few; resample-move fixes that by running a few MH steps on each survivor, with a kernel that leaves the current posterior unchanged.<sup class="fnr" id="fnr-1"><a href="#fn-1">6</a></sup> That is MH on a live stream, done properly. The warm-started chain stays as the baseline it should beat (<a href="#lab-a4">A4</a>).</p>
+  <p><span class="mnote"><b>Two answers.</b> Classical MCMC targets one fixed posterior. Sequential Monte Carlo targets a sequence of posteriors, one per observation, and is built for streams. Resample-move puts MCMC steps inside SMC.</span>Classical Metropolis–Hastings samples from one posterior given one dataset. A new tick changes the posterior, so the chain has to start again or be started from where it stopped: a <b>warm start</b>, which is approximate, because the chain has not converged to the new target when you read it. The method built for streams is the particle filter, which updates its approximation one observation at a time. Its weakness is that after resampling many particles are copies of a few; resample-move fixes that by running a few MH steps on each survivor, with a kernel that leaves the current posterior unchanged.<sup class="fnr" id="fnr-1"><a href="#fn-1">7</a></sup> That is MH on a live stream, done properly. The warm-started chain stays as the baseline it should beat (<a href="#lab-a4">A4</a>).</p>
 
   <figure id="fig-tick">
     <div class="fig"><svg viewBox="0 0 1000 200" role="img" aria-label="One tick: propagate, weigh, ESS and log-likelihood, resample, k MH moves, summarise.">
@@ -755,7 +774,7 @@ q).cu.close c</pre></div></div>
   <h4 class="sub" id="m-move"><span class="n">3</span>The Move</h4>
   <p><span class="mnote"><b>Why the parent.</b> After resampling, particle i is a copy of some \(x^{(a_i)}_t\), and its parent is \(x^{(a_i)}_{t-1}\). The move changes today's value only, so it needs the target of today's value given that parent: transition times observation.</span>After resampling, each particle carries its value \(x\) and its parent \(x^-\). The move is a random-walk Metropolis step on \(x\) alone, with step \(\tau\), targeting</p>
   <div class="eq">\[ \pi(x \mid x^-, y_t) \;\propto\; \exp\!\Big(-\tfrac12\big(x + y_t^2 e^{-x}\big)\Big)\; \exp\!\Big(-\tfrac{1}{2\sigma^2}\big(x - \mu - \phi(x^- - \mu)\big)^2\Big). \]</div>
-  <p>Propose \(x' = x + \tau\zeta\), accept with probability \(\min\{1, \pi(x')/\pi(x)\}\), repeat k times. Because \(\pi\) is exactly the distribution the resampled particle is drawn from, the move leaves the cloud's distribution where it was and only breaks up the copies.<sup class="fnr" id="fnr-5"><a href="#fn-5">7</a></sup> The weights stay equal. The acceptance rate goes out in the <code>acc</code> column, so τ can be tuned from q: <a href="https://rohanshiloh.github.io/mcmc-metropolis-hastings/">Chapter One</a>'s rule of thumb, an acceptance near 0.44 in one dimension, applies.</p>
+  <p>Propose \(x' = x + \tau\zeta\), accept with probability \(\min\{1, \pi(x')/\pi(x)\}\), repeat k times. Because \(\pi\) is exactly the distribution the resampled particle is drawn from, the move leaves the cloud's distribution where it was and only breaks up the copies.<sup class="fnr" id="fnr-5"><a href="#fn-5">8</a></sup> The weights stay equal. The acceptance rate goes out in the <code>acc</code> column, so τ can be tuned from q: <a href="https://rohanshiloh.github.io/mcmc-metropolis-hastings/">Chapter One</a>'s rule of thumb, an acceptance near 0.44 in one dimension, applies.</p>
 
   <h4 class="sub" id="m-warm"><span class="n">4</span>The Baseline: Warm-Started MH</h4>
   <p><span class="mnote"><b>Fair comparison.</b> Give both the same arithmetic: N chains each taking k steps per tick, against N particles each taking k move steps per tick. Then the only difference is resampling.</span>The simplest thing that could work: for each symbol, N independent MH chains on today's \(h_t\), each resumed from where it stopped on the last print, each taking k steps against today's target. It parallelises just as well. What it lacks is the weighting and resampling: when volatility jumps, chains far from the new target take many ticks to arrive, and in the meantime their spread understates the uncertainty. <a href="#lab-a4">A4</a> measures how many.</p>
@@ -776,7 +795,7 @@ q).cu.close c</pre></div></div>
   </figure>
 
   <h4 class="sub" id="m-map"><span class="n">5</span>Thread, Block, Grid</h4>
-  <p><span class="mnote"><b>Parallel resampling.</b> Murray, Lee and Jacob compare resamplers on GPUs; systematic resampling by prefix sum and binary search is the standard choice, and inside one block it needs no global synchronisation at all.<sup class="fnr" id="fnr-6"><a href="#fn-6">8</a></sup></span>One block per symbol, one thread per particle, N up to 1,024, the most threads a block may have. Everything a symbol's step needs from other particles, the maximum, the sums, the cumulative weights, the sorted values, is a block-wide reduction or scan in shared memory, so a whole tick is one kernel with a handful of <code>__syncthreads()</code> in it. A round of 500 symbols is one launch of 500 blocks. Larger N means several particles per thread; the structure does not change. Each thread's random numbers come from Philox with subsequence \(sN+i\) and an offset of the slot's tick count times the draws a tick uses, so every draw in the whole run has its own address and none is ever used twice.<sup class="fnr" id="fnr-7"><a href="#fn-7">9</a></sup></p>
+  <p><span class="mnote"><b>Parallel resampling.</b> Murray, Lee and Jacob compare resamplers on GPUs; systematic resampling by prefix sum and binary search is the standard choice, and inside one block it needs no global synchronisation at all.<sup class="fnr" id="fnr-6"><a href="#fn-6">9</a></sup></span>One block per symbol, one thread per particle, N up to 1,024, the most threads a block may have. Everything a symbol's step needs from other particles, the maximum, the sums, the cumulative weights, the sorted values, is a block-wide reduction or scan in shared memory, so a whole tick is one kernel with a handful of <code>__syncthreads()</code> in it. A round of 500 symbols is one launch of 500 blocks. Larger N means several particles per thread; the structure does not change. Each thread's random numbers come from Philox with subsequence \(sN+i\) and an offset of the slot's tick count times the draws a tick uses, so every draw in the whole run has its own address and none is ever used twice.<sup class="fnr" id="fnr-7"><a href="#fn-7">10</a></sup></p>
 
   <div class="srcfiles">
   <details class="srcfile" id="src-gs"><summary><span class="fn">gs.q</span><span class="role">Part I's wrappers</span><span class="lc">sketch</span></summary><div class="body">
@@ -895,7 +914,7 @@ if[count .z.x; .rg.h:hopen hsym `$.z.x 0; .rg.h(".u.sub";`trade;`)];</pre></div>
       <h3><span class="n">A1</span>Same Draws, Same Answer</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The test everything else rests on. <code>.gs.stepz</code> takes its normals and uniforms from q instead of Philox. With k = 0, feed it the same <code>Z</code> and <code>U</code> that <code>.pf.runz</code> uses on <code>.svb</code>, and compare the particles, ESS and log-likelihood after every tick.</p>
-      <p class="notice"><b>Record:</b> the largest absolute difference in particles and in the running log-likelihood over 250 ticks. In double precision both should be near 10⁻¹², and the ancestor indices should agree everywhere except where a resampling point lands within rounding of a boundary.<sup class="fnr" id="fnr-9"><a href="#fn-9">10</a></sup></p>
+      <p class="notice"><b>Record:</b> the largest absolute difference in particles and in the running log-likelihood over 250 ticks. In double precision both should be near 10⁻¹², and the ancestor indices should agree everywhere except where a resampling point lands within rounding of a boundary.<sup class="fnr" id="fnr-9"><a href="#fn-9">11</a></sup></p>
     </div>
     <div class="cmds">
       <div class="code"><pre><span class="c">/ test/a1.q — the GPU against Chapter Six on identical randomness</span>
@@ -976,11 +995,11 @@ cd ~/Code/cuda-q         &amp;&amp; q rg.q localhost:5011 -p 5014</pre></div>
   </div>
 
   <div class="fns"><ol>
-    <li id="fn-1"><span class="fnn">6</span><span>Gilks and Berzuini (2001). The move must be a Markov kernel whose invariant distribution is the current target; then moving a particle cannot make the approximation worse, and can only make the cloud more diverse. <a class="back" href="#fnr-1">↩</a></span></li>
-    <li id="fn-5"><span class="fnn">7</span><span>This is the condition in the note on resample-move, made concrete. A move that targeted the observation density alone, forgetting the transition, would pull every particle to the same place and be wrong in a way no diagnostic in the summary would show. <a class="back" href="#fnr-5">↩</a></span></li>
-    <li id="fn-6"><span class="fnn">8</span><span>Murray, Lee and Jacob (2016); see also Lee, Yau, Giles, Doucet and Holmes (2010), the first serious study of SMC on graphics cards. <a class="back" href="#fnr-6">↩</a></span></li>
-    <li id="fn-7"><span class="fnn">9</span><span>The tick counter is the Philox offset, as in K2: a counter-based generator needs no state between ticks beyond the counter, which the slot already keeps as <code>t</code>. <a class="back" href="#fnr-7">↩</a></span></li>
-    <li id="fn-9"><span class="fnn">10</span><span><code>exp</code> and <code>log</code> on the GPU and in q may differ in the last bit. A difference of one ulp in a cumulative weight can move a resampling point across a boundary, which changes one particle's ancestor and everything downstream of it. Compare ancestors first, and compare values only where they agree. <a class="back" href="#fnr-9">↩</a></span></li>
+    <li id="fn-1"><span class="fnn">7</span><span>Gilks and Berzuini (2001). The move must be a Markov kernel whose invariant distribution is the current target; then moving a particle cannot make the approximation worse, and can only make the cloud more diverse. <a class="back" href="#fnr-1">↩</a></span></li>
+    <li id="fn-5"><span class="fnn">8</span><span>This is the condition in the note on resample-move, made concrete. A move that targeted the observation density alone, forgetting the transition, would pull every particle to the same place and be wrong in a way no diagnostic in the summary would show. <a class="back" href="#fnr-5">↩</a></span></li>
+    <li id="fn-6"><span class="fnn">9</span><span>Murray, Lee and Jacob (2016); see also Lee, Yau, Giles, Doucet and Holmes (2010), the first serious study of SMC on graphics cards. <a class="back" href="#fnr-6">↩</a></span></li>
+    <li id="fn-7"><span class="fnn">10</span><span>The tick counter is the Philox offset, as in K2: a counter-based generator needs no state between ticks beyond the counter, which the slot already keeps as <code>t</code>. <a class="back" href="#fnr-7">↩</a></span></li>
+    <li id="fn-9"><span class="fnn">11</span><span><code>exp</code> and <code>log</code> on the GPU and in q may differ in the last bit. A difference of one ulp in a cumulative weight can move a resampling point across a boundary, which changes one particle's ancestor and everything downstream of it. Compare ancestors first, and compare values only where they agree. <a class="back" href="#fnr-9">↩</a></span></li>
   </ol></div>
 </section>
 
@@ -1123,7 +1142,7 @@ max each abs a-b</pre></div>
 <!-- ───────────── PERF ───────────── -->
 <section class="part" id="perf">
   <h2>Where the Time Goes</h2>
-  <p class="lead">Two labs that apply to every op. The first takes a call apart; the second asks what the card is worth.</p>
+  <p class="lead">Three labs that apply to every op. The first takes a call apart; the second asks what the card is worth; the third asks whether it beats the Mac's own cores.</p>
   <div class="lab annot" id="lab-d1">
     <div class="notes">
       <h3><span class="n">D1</span>Where the Time Goes</h3>
@@ -1162,6 +1181,30 @@ max each abs a-b</pre></div>
         <tbody><tr><td><code>smc.tick</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td><code>xva.paths</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td><code>path.lives</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr></tbody></table></div>
     </div>
   </div>
+  <div class="lab" id="lab-d3">
+    <div class="notes">
+      <h3><span class="n">D3</span>Against peach on the Mac</h3>
+      <div class="where">Run in <span class="tag tsh">Q</span>, started with <code>-s</code></div>
+      <p>The comparison that decides whether the connector earns its place. Start q with one secondary thread per performance core and run each task three ways at the same size: the paper's q on one thread, the same q with its outer loop under <code>peach</code>, and the GPU call with its round trip. The loops are already independent, so <code>peach</code> needs no change beyond the word: lives, paths and draws split into chunks, one chunk a thread.</p>
+      <p class="notice"><b>Record:</b> the table, at the paper's size and at a size a desk would choose. Where <code>peach</code> wins, say so: that is the boundary of the connector's usefulness, and it is worth knowing exactly.</p>
+      <p class="warn">The filter is the hard case for <code>peach</code>: each symbol's state threads through ticks, so the parallel unit is symbols within one round, and a round of a few hundred symbols is small work to split across threads.</p>
+    </div>
+    <div class="cmds">
+      <div class="code"><pre><span class="c">/ q -s 12: the paper's loop, chunked across secondary threads</span>
+q)ix:.path.sb[7;.path.n;.path.n;1000000;20]
+q)\t a:.path.lives[.path.s;ix]                       <span class="c">/ one thread</span>
+q)\t b:raze .path.lives[.path.s] peach 12 cut ix      <span class="c">/ twelve</span>
+q)\t g:.cu.call[c;`path.lives;(hx;`sb;20;7;1000000)]  <span class="c">/ the card, indices drawn there</span></pre></div>
+      <div class="tbl"><table>
+        <thead><tr><th>task, desk size</th><th>q, 1 thread</th><th>q, peach</th><th>GPU, round trip</th></tr></thead>
+        <tbody>
+          <tr><td>I · 2,000 symbols × 1,024 particles, one round</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
+          <tr><td>II · 10⁶ draws, 64 factors</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
+          <tr><td>III · 10⁶ paths</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
+          <tr><td>IV · 10⁶ lives</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
+        </tbody></table></div>
+    </div>
+  </div>
 </section>
 
 <!-- ───────────── SILICON ───────────── -->
@@ -1192,10 +1235,10 @@ max each abs a-b</pre></div>
 
   <div id="serverless" class="shard-note">
     <div class="note-title">Pod or Serverless</div>
-    <p>Runpod also sells serverless GPU endpoints: a container that starts when a request arrives, bills per second while it works, and scales to zero. That suits a batch job, a request carrying everything it needs and an answer at the end: Parts II, III and IV are all that shape. It does not suit Part I. A worker may be a different machine on every request and keeps nothing between them, so the clouds would have to travel every tick, and handles would not survive; and the first request after an idle spell waits for a cold start measured in seconds or minutes. The live filter needs a pod. The batch parts could go either way, and serverless would be cheaper for jobs run once a day.<sup class="fnr" id="fnr-10"><a href="#fn-10">11</a></sup></p>
+    <p>Runpod also sells serverless GPU endpoints: a container that starts when a request arrives, bills per second while it works, and scales to zero. That suits a batch job, a request carrying everything it needs and an answer at the end: Parts II, III and IV are all that shape. It does not suit Part I. A worker may be a different machine on every request and keeps nothing between them, so the clouds would have to travel every tick, and handles would not survive; and the first request after an idle spell waits for a cold start measured in seconds or minutes. The live filter needs a pod. The batch parts could go either way, and serverless would be cheaper for jobs run once a day.<sup class="fnr" id="fnr-10"><a href="#fn-10">12</a></sup></p>
   </div>
   <div class="fns"><ol>
-    <li id="fn-10"><span class="fnn">11</span><span>A serverless call is an HTTPS request with an API key, not a socket to a daemon. <code>cu.so</code> would need an HTTP client and the key kept out of the q session's history, and the op table would move into the worker image. Not built here. <a class="back" href="#fnr-10">↩</a></span></li>
+    <li id="fn-10"><span class="fnn">12</span><span>A serverless call is an HTTPS request with an API key, not a socket to a daemon. <code>cu.so</code> would need an HTTP client and the key kept out of the q session's history, and the op table would move into the worker image. Not built here. <a class="back" href="#fnr-10">↩</a></span></li>
   </ol></div>
 </section>
 
