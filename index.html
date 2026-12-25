@@ -295,13 +295,14 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   <div class="toc-labs"><h4><a href="#part4">IV · A Million Lives</a></h4><ol><li><a href="#part4"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-p1"><span class="tn">P1</span>The Same Lives</a></li><li><a href="#lab-p2"><span class="tn">P2</span>When the Bands Settle</a></li></ol></div>
   <div><h4><a href="#perf">Where the Time Goes</a></h4><ol><li><a href="#lab-d1"><span class="tn">D1</span>A Call, Taken Apart</a></li><li><a href="#lab-d2"><span class="tn">D2</span>4090 against A100</a></li><li><a href="#lab-d3"><span class="tn">D3</span>Against peach</a></li></ol></div>
   <div><h4><a href="#silicon">Choosing the Silicon</a></h4><ol><li><a href="#fp64"><span class="tn">·</span>Why FP64 Decides</a></li><li><a href="#fig-fp64"><span class="tn">·</span>The Cards</a></li><li><a href="#serverless"><span class="tn">·</span>Pod or Serverless</a></li></ol></div>
+  <div class="toc-labs"><h4><a href="#peachq">q on the Pod: peachq</a></h4><ol><li><a href="#fig-peachq"><span class="tn">◇</span>Design B</a></li><li><a href="#lab-q1"><span class="tn">Q1</span>Does It Run the Papers?</a></li><li><a href="#lab-q2"><span class="tn">Q2</span>Behind the Mac&#39;s Tickerplant</a></li></ol></div>
   <div><h4><a href="#next">Next on the Wire</a></h4><ol><li><a href="#next"><span class="tn">·</span>Five more jobs</a></li></ol></div>
   <div><h4><a href="#mistakes">Twelve Ways to Get It Wrong</a></h4><ol><li><a href="#mistakes"><span class="tn">·</span>The checklist</a></li></ol></div>
   <div><h4><a href="#production">Production Notes</a></h4><ol><li><a href="#pr-cost">The Meter Runs</a></li><li><a href="#pr-state">When the Daemon Dies</a></li><li><a href="#pr-sec">One Port, Loopback Only</a></li></ol></div>
   <div><h4><a href="#five-rules">Five Rules</a></h4><ol><li><a href="#five-rules"><span class="tn">·</span>What to keep</a></li></ol></div>
   <div><h4><a href="#beyond">Appendix</a></h4><ol><li><a href="#bx-kx"><span class="tn">G1</span>Beside KX's Module</a></li><li><a href="#bx-wire"><span class="tn">G2</span>Why Not q's IPC Format</a></li></ol></div>
   <div><h4><a href="#references">References</a></h4><ol><li><a href="#references"><span class="tn">·</span>KX GPU Acceleration</a></li><li><a href="#references"><span class="tn">·</span>Particles on GPUs</a></li><li><a href="#references"><span class="tn">·</span>CUDA and Runpod</a></li></ol></div>
-  <div><h4><a href="#arch">Diagrams</a></h4><ol><li><a href="#arch"><span class="tn">1</span>Two Machines, One Tunnel</a></li><li><a href="#fig-ops"><span class="tn">2</span>Ops and Handles</a></li><li><a href="#fig-tick"><span class="tn">3</span>One Tick of the Filter</a></li><li><a href="#fig-grid"><span class="tn">4</span>What Stays Resident</a></li><li><a href="#fig-warm"><span class="tn">5</span>Warm MH and Resample-Move</a></li><li><a href="#fig-split"><span class="tn">6</span>What Moves, What Stays</a></li><li><a href="#fig-time"><span class="tn">7</span>Where a Call's Time Goes</a></li><li><a href="#fig-fp64"><span class="tn">8</span>FP64 by Card</a></li></ol></div>
+  <div><h4><a href="#arch">Diagrams</a></h4><ol><li><a href="#arch"><span class="tn">1</span>Two Machines, One Tunnel</a></li><li><a href="#fig-ops"><span class="tn">2</span>Ops and Handles</a></li><li><a href="#fig-tick"><span class="tn">3</span>One Tick of the Filter</a></li><li><a href="#fig-grid"><span class="tn">4</span>What Stays Resident</a></li><li><a href="#fig-warm"><span class="tn">5</span>Warm MH and Resample-Move</a></li><li><a href="#fig-split"><span class="tn">6</span>What Moves, What Stays</a></li><li><a href="#fig-time"><span class="tn">7</span>Where a Call's Time Goes</a></li><li><a href="#fig-fp64"><span class="tn">8</span>FP64 by Card</a></li><li><a href="#fig-peachq"><span class="tn">9</span>Design B: peachq</a></li></ol></div>
 </nav>
 
 <!-- ───────────── INTRODUCTION ───────────── -->
@@ -352,7 +353,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   </div>
 
   <div class="fns"><ol>
-    <li id="fn-k6"><span class="fnn">1</span><span>The same design with q in the cloud beside the card, which a commercial KDB-X licence allows, would remove the wire altogether; KX's GPU module is that design. <a class="back" href="#fnr-k6">↩</a></span></li>
+    <li id="fn-k6"><span class="fnn">1</span><span>The same design with q in the cloud beside the card, which a commercial KDB-X licence allows, would remove the wire altogether; KX's GPU module is that design. peachq, an open-source q, moves part of the way there without a licence (<a href="#peachq">q on the Pod</a>). <a class="back" href="#fnr-k6">↩</a></span></li>
     <li id="fn-k1"><span class="fnn">2</span><span>The GPU setup page's examples run on four L4 cards; the only hint of a cloud is a kernel version string ending in <code>-aws</code>. The introduction and reference pages mention no provider either. <a class="back" href="#fnr-k1">↩</a></span></li>
     <li id="fn-k2"><span class="fnn">3</span><span>So the licence boundary is also the network boundary: q and its data on one side, CUDA on the other. That turns out to be a clean split for other reasons too (<a href="#pr-sec">Production</a>). <a class="back" href="#fnr-k2">↩</a></span></li>
   </ol></div>
@@ -1242,6 +1243,61 @@ q)\t g:.cu.call[c;`path.lives;(hx;`sb;20;7;1000000)]  <span class="c">/ the card
   </ol></div>
 </section>
 
+<!-- ───────────── PEACHQ ───────────── -->
+<section class="part annot" id="peachq">
+  <h2>q on the Pod: peachq</h2>
+  <p class="lead"><span class="mnote"><b>Not <code>peach</code>.</b> <code>peach</code> is q's parallel each, the baseline in <a href="#lab-d3">D3</a>. peachq is a separate project: an open-source implementation of the q language.</span>Everything above assumes q cannot run on the pod, because the KDB-X licence keeps it home. peachq removes that assumption for some of the work. It is an MIT-licensed implementation of the q language, built on Anton Kundenko's rayforce, a C17 columnar engine with no dependencies; it lowers q into the engine's expression trees rather than interpreting it. It is not KX's q, needs no KX licence, and so can run on a rented machine.<sup class="fnr" id="fnr-q1"><a href="#fn-q1">13</a></sup></p>
+  <p><span class="mnote"><b>Early.</b> Its own README calls it useful but still early, not yet a drop-in replacement for production kdb+, with <code>exec</code>, <code>update</code> and <code>delete</code> partial. A compatibility dashboard tracks the rest.</span>What makes it interesting here is that it speaks kdb+'s wire protocol: it serialises with <code>-8!</code> and <code>-9!</code>, listens with <code>-p</code>, and opens handles with <code>hopen</code>. So the tickerplant on the Mac, real KDB-X, can publish to a process on the pod as if it were any other subscriber. That changes the shape of the wire. Instead of q on the Mac making a round trip per call, the loop moves to the pod and the Mac sends one message per batch of ticks, one way. The GPU is then a loopback call away from a q-speaking process, not an internet call away.</p>
+
+  <figure id="fig-peachq">
+    <div class="fig"><svg viewBox="0 0 1000 220" class="strip" role="img" aria-label="Design B: KDB-X tickerplant on the Mac publishes over kdb IPC to a peachq subscriber on the pod, which calls cudad over loopback; results go back over IPC.">
+      <defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect x="10" y="20" width="300" height="180" rx="6" style="fill:var(--s0-bg);stroke:var(--s0)"/><text x="26" y="44" class="ttl">Mac — KDB-X</text>
+      <rect x="40" y="70" width="110" height="46" rx="4" style="fill:var(--sheet);stroke:var(--line)"/><text x="95" y="98" text-anchor="middle" class="lbl">tickerplant</text>
+      <rect x="170" y="70" width="120" height="46" rx="4" style="fill:var(--sheet);stroke:var(--line)"/><text x="230" y="92" text-anchor="middle" class="lbl">latent</text><text x="230" y="108" text-anchor="middle" class="sm">results back</text>
+      <rect x="450" y="20" width="540" height="180" rx="6" style="fill:var(--s1-bg);stroke:var(--s1)"/><text x="466" y="44" class="ttl">Pod — no KX licence</text>
+      <rect x="480" y="70" width="170" height="90" rx="4" style="fill:var(--sheet);stroke:var(--s1)"/><text x="565" y="96" text-anchor="middle" class="lbl">peachq subscriber</text><text x="565" y="116" text-anchor="middle" class="sm">upd, rounds, loops</text><text x="565" y="134" text-anchor="middle" class="sm">2: cu.so, if supported</text>
+      <rect x="720" y="70" width="120" height="90" rx="4" style="fill:var(--sheet);stroke:var(--s1)"/><text x="780" y="104" text-anchor="middle" class="mono">cudad</text><text x="780" y="122" text-anchor="middle" class="sm">loopback</text>
+      <rect x="870" y="70" width="100" height="90" rx="4" style="fill:var(--sheet);stroke:var(--s1)"/><text x="920" y="110" text-anchor="middle" class="lbl">GPU</text>
+      <g stroke="currentColor"><path d="M150 85 C 300 60, 360 70, 478 90" fill="none" stroke-width="1.5" marker-end="url(#ah4)"/><path d="M478 140 C 380 160, 330 130, 292 105" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#ah4)"/><line x1="650" y1="115" x2="718" y2="115" marker-end="url(#ah4)"/><line x1="840" y1="115" x2="868" y2="115" marker-end="url(#ah4)"/></g>
+      <text x="380" y="58" text-anchor="middle" class="sm">kdb IPC: .u.upd, one way</text><text x="380" y="176" text-anchor="middle" class="sm">summaries, one way</text>
+    </svg></div>
+    <figcaption><b>Figure 9 · Design B.</b> The internet carries the tick stream and the results, each in one direction; the per-call round trip to the GPU happens on the pod's loopback, in microseconds.</figcaption>
+  </figure>
+
+  <p>Two things decide whether Design B works, and both are quick to find out on the pod. First, whether peachq runs the papers' q: <code>pf.q</code>'s filter, <code>path.q</code>'s lives, the <code>upd</code> of a subscriber. Second, how it reaches the GPU: if it can load a C library with <code>2:</code>, <code>cu.so</code> loads unchanged and talks to <code>cudad</code> on loopback; if it cannot, <code>cudad</code> can listen for kdb IPC itself and peachq reaches it with <code>hopen</code>. Either way the connector, the ops and the handles are the same; only the client moves.</p>
+
+  <div class="lab" id="lab-q1">
+    <div class="notes">
+      <h3><span class="n">Q1</span>Does It Run the Papers?</h3>
+      <div class="where">Run on the <span class="tag tany">POD</span></div>
+      <p>Build peachq on the pod, load <code>pf.q</code> and <code>models.q</code>, run Chapter Six's filter on seed 42, and compare its log-likelihood with the KDB-X run on the Mac. Then <code>path.q</code>'s lives. Note every function that fails and why.</p>
+      <p class="notice"><b>Record:</b> which files load, which functions agree with KDB-X to rounding, and the list of gaps; and whether <code>2:</code> loads a C library.</p>
+    </div>
+    <div class="cmds">
+      <div class="code"><pre data-lang="sh">cd /workspace &amp;&amp; git clone https://github.com/peachq-org/peachq.git
+cd /workspace/peachq &amp;&amp; head -60 README.md               # its own build steps
+cd /workspace/mcmc-particle &amp;&amp; /workspace/peachq/q pf.q</pre></div>
+    </div>
+  </div>
+
+  <div class="lab" id="lab-q2">
+    <div class="notes">
+      <h3><span class="n">Q2</span>Behind the Mac's Tickerplant</h3>
+      <div class="where">Run on the Mac and the <span class="tag tany">POD</span></div>
+      <p>A peachq subscriber on the pod, reached through a reverse SSH tunnel, subscribing to the KDB-X tickerplant with <code>.u.sub</code>. Measure the one-way delay from publish to <code>upd</code>, and whether <code>-9!</code> decodes every message the tickerplant sends.</p>
+      <p class="notice"><b>Record:</b> messages decoded and failed; delay at the median and 99th percentile, against the GPU round trip from <a href="#lab-d1">D1</a>.</p>
+    </div>
+    <div class="cmds">
+      <div class="code"><pre data-lang="sh">cd ~/Code/cuda-q &amp;&amp; ssh -N -R 5010:127.0.0.1:5010 root@&lt;pod-ip&gt; -p &lt;ssh-port&gt;   # the pod reaches the Mac's tickerplant
+cd /workspace/cuda-q &amp;&amp; /workspace/peachq/q rgb.q 127.0.0.1:5010 -p 5014</pre></div>
+    </div>
+  </div>
+  <div class="fns"><ol>
+    <li id="fn-q1"><span class="fnn">13</span><span>peachq is not affiliated with KX; q and kdb+ are KX's trademarks. Its repository is a read-only release mirror, so changes are proposed as issues, not pull requests. <a class="back" href="#fnr-q1">↩</a></span></li>
+  </ol></div>
+</section>
+
 <!-- ───────────── NEXT ───────────── -->
 <section class="part" id="next">
   <h2>Next on the Wire</h2>
@@ -1361,6 +1417,7 @@ q)\t g:.cu.call[c;`path.lives;(hx;`sb;20;7;1000000)]  <span class="c">/ the card
     <div class="refitem"><span class="rtag">solver · OSQP</span><div><a href="https://osqp.org/docs/backends/index.html">OSQP algebra backends</a> · <a href="https://github.com/osqp/cuosqp">osqp/cuosqp</a><p>OSQP 1.x builds against builtin, MKL or CUDA algebra; the CUDA backend uses an indirect solver. For the batched QPs in the menu.</p></div></div>
     <div class="refitem"><span class="rtag">solver · NVIDIA</span><div><a href="https://github.com/NVIDIA/cuopt">NVIDIA cuOpt</a><p>Open-source GPU LP and QP with a C API; QP generally available since 26.02.</p></div></div>
     <div class="refitem"><span class="rtag">platform</span><div><a href="https://docs.runpod.io/">Runpod documentation</a> · <a href="https://agents.runpod.io/">Runpod agent setup</a><p>Pods, serverless endpoints, and the MCP connector used to create and stop them.</p></div></div>
+    <div class="refitem"><span class="rtag">code · peachq</span><div><a href="https://github.com/peachq-org/peachq">peachq-org/peachq</a> · <a href="https://peachq.org/compatibility">compatibility</a><p>An MIT-licensed implementation of q on the rayforce engine, with kdb+ IPC; Design B's subscriber on the pod.</p></div></div>
     <div class="refitem"><span class="rtag">c · KX</span><div><a href="https://code.kx.com/q/interfaces/using-c-functions/">Using C/C++ functions — KX</a><p><code>2:</code>, <code>k.h</code> and the K object: everything <code>cu.so</code> relies on.</p></div></div>
 
     <div class="refitem"><span class="rtag">companion</span><div><a href="https://rohanshiloh.github.io/var-agg/">Market Risk VaR: Scenario Vectors and the Quantile</a> · <a href="https://rohanshiloh.github.io/xva-ccr/xVA.html">Counterparty Risk and xVA</a> · <a href="https://rohanshiloh.github.io/path-sequence-risk/">Path</a><p><code>var.q</code>, <code>xva.q</code> and <code>path.q</code>: the references for Parts II, III and IV.</p></div></div>
