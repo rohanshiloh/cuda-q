@@ -24,8 +24,8 @@ new kernel and one line of q.
 
 Parts I–IV are built and measured on RTX 4090 and A100 pods (26 December 2026): every GPU result matches its q
 original to rounding, and every timing is against q on one thread and under `peach`. Labs K1–K5, A1–A4, V1–V2,
-X1–X2, P1–P3, D1–D3 and Q1 have their numbers in `index.html`. Part V (`pre.cost`) passed T1–T3.
-Still to run: A5 and Q2, the two labs that stream from the Mac's tickerplant.
+A5, X1–X2, P1–P3, D1–D3, Q1 and Q2 have their numbers in `index.html`. Part V (`pre.cost`) passed T1–T3.
+A5 and Q2 ran live behind the Mac's tickerplant: KDB-X on the Mac with the GPU over the internet (38 ms a batch), and peachq on the pod beside the GPU (1.4 ms).
 
 ## Files
 

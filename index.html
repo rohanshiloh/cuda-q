@@ -359,7 +359,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
 
   <div id="status" class="shard-note">
     <div class="note-title">What Is Measured, and What Is Not</div>
-    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. Every part is built and measured: Part I passed A1 to A4, Part II V1 and V2, Part III X1 and X2, Part IV P1 to P3, Part V T1 to T3, all on RTX 4090 pods on 26 December 2026. peachq's first checks (Q1) are measured too. Still to run: Part I's live lab A5 and peachq's Q2, the two that stream from the Mac's tickerplant. All the source shown is the code that ran.</p>
+    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. Every part is built and measured: Part I passed A1 to A4, Part II V1 and V2, Part III X1 and X2, Part IV P1 to P3, Part V T1 to T3, all on RTX 4090 pods on 26 December 2026. peachq's first checks (Q1) are measured too. A5 and Q2 ran live behind the Mac's tickerplant. All the source shown is the code that ran.</p>
   </div>
 
   <div class="fns"><ol>
@@ -495,6 +495,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
 ├── gx.q                    <span class="c"># Part III: xva.prof, finished as .xva.prof finishes</span>
 ├── gp.q                    <span class="c"># Part IV: path.lives, four bootstraps</span>
 ├── pre.q                   <span class="c"># Part V: the pre-trade model in q, and pre.cost</span>
+├── rg.q                    <span class="c"># Part I live: the subscriber, KDB-X on the Mac or peachq on the pod</span>
 ├── xq.q                    <span class="c"># Part III in plain q, by blocks under peach</span>
 ├── c/
 │   └── cu.c                <span class="c"># the client cu.so: K objects in and out of a socket</span>
@@ -1304,39 +1305,45 @@ q).cu.close c</pre></div></div>
   <details class="srcfile" id="src-gs"><summary><span class="fn">gs.q</span><span class="role">Part I's wrappers</span><span class="lc">built</span></summary><div class="body">
     <p class="desc">Four ops, four names. <code>.gs.step</code> fixes the types and names the columns.</p>
     <div class="code"><pre>/ gs.q — Part I as q sees it: a particle filter for every symbol, resident on the GPU. Needs cu.q.
-/ The model is Chapter Six's .svb; a tick follows .pf.step: resample, (move,) propagate, weigh.
-.gs.init :{[c;S;N;seed] first .cu.call[c;`smc.init;"j"$(S;N;seed)]}       / S slots of N particles
-.gs.par  :{[c;p] .cu.call[c;`smc.par;enlist "f"$p];}                       / mu phi sig tau k
-.gs.cols :`vol`ess`acc`ll`dll
-.gs.step :{[c;ix;y] flip .gs.cols!.cu.call[c;`smc.tick;("i"$ix;"f"$y)]}    / one observation a slot, Philox draws
-.gs.stepz:{[c;ix;y;Z;U] flip .gs.cols!.cu.call[c;`smc.tick;("i"$ix;"f"$y;"f"$raze Z;"f"$U)]}   / q's draws: Lab A1
-.gs.cloud:{[c;s] `X`W!.cu.call[c;`smc.cloud;enlist "j"$s]}                  / one slot's particles and weights</pre></div>
+/ The model is Chapter Six&#x27;s .svb; a tick follows .pf.step: resample, (move,) propagate, weigh.
+.gs.init :{[c;S;N;seed] first .cu.call[c;`smc.init;&quot;j&quot;$(S;N;seed)]}       / S slots of N particles
+.gs.par  :{[c;p] .cu.call[c;`smc.par;enlist &quot;f&quot;$p];}                       / mu phi sig tau k [mode [qs]]
+.gs.cols :`vol`ess`acc`ll`dll`q05`q50`q95                                / quantiles of h: NaN unless qs
+.gs.step :{[c;ix;y] flip .gs.cols!.cu.call[c;`smc.tick;(&quot;i&quot;$ix;&quot;f&quot;$y)]}    / one observation a slot, Philox draws
+.gs.stepz:{[c;ix;y;Z;U] flip .gs.cols!.cu.call[c;`smc.tick;(&quot;i&quot;$ix;&quot;f&quot;$y;&quot;f&quot;$raze Z;&quot;f&quot;$U)]}   / q&#x27;s draws: Lab A1
+.gs.cloud:{[c;s] `X`W`A`XM!.cu.call[c;`smc.cloud;enlist &quot;j&quot;$s]}            / particles, weights, last ancestors, moved parents
+.gs.batch:{[c;ix;y] flip .gs.cols!.cu.call[c;`smc.batch;(&quot;i&quot;$ix;&quot;f&quot;$y)]}   / a batch, repeats allowed: one round trip</pre></div>
   </div></details>
   <details class="srcfile" id="src-smc"><summary><span class="fn">daemon/smc.cu</span><span class="role">one tick, every symbol</span><span class="lc">built</span></summary><div class="body">
     <p class="desc">The kernel. One block per symbol in the round, one thread per particle, N fixed at compile time. Double precision throughout. CUB provides the block reductions, scan and sort.</p>
     <div class="code"><pre data-lang="cuda">// daemon/ops/smc.cu — Part I: a particle filter for every symbol, resident on the card.
-// The model is Chapter Six's basic stochastic volatility, .svb:
+// The model is Chapter Six&#x27;s basic stochastic volatility, .svb:
 //   h_t = mu + phi (h_{t-1} - mu) + sig eta_t        y_t = exp(h_t/2) eps_t
-// One tick follows .pf.step exactly: resample by the previous weights (systematic, q's binr),
+// One tick follows .pf.step exactly: resample by the previous weights (systematic, q&#x27;s binr),
 // propagate, weigh. With k &gt; 0, the resampled particles first take k random-walk Metropolis–Hastings
 // steps targeting p(x_{t-1} | x_{t-2}, y_{t-1}): resample-move.
 //
 //   smc.init S N seed          S slots of N particles (N &lt;= 1024, one thread a particle)
-//   smc.par  mu phi sig tau k  the model, and the move's step and count
+//   smc.par  mu phi sig tau k [mode [qs]]   the model, the move&#x27;s step and count; mode 0 resample-move (default),
+//                              1 warm MH: no resampling, each particle a chain taking k MH steps on x_t (Lab A4);
+//                              qs 1 adds the weighted 5%, 50% and 95% quantiles of x_t to every tick
 //   smc.tick ix y [Z U]        one observation for each slot in ix; Z (count ix × N) and U (count ix)
-//                              replace Philox with q's own draws, for Lab A1 (moves are then off)
-//                              -&gt; vol ess acc ll dll, one of each per slot
-//   smc.cloud s                -&gt; X W of slot s, for checks and checkpoints
-#include "../cudad.h"
+//                              replace Philox with q&#x27;s own draws, for Lab A1 (moves are then off)
+//                              -&gt; vol ess acc ll dll q05 q50 q95, one of each per slot (quantiles NaN unless qs)
+//   smc.cloud s                -&gt; X W A XM of slot s: particles, weights, last tick&#x27;s ancestors and moved parents
+//   smc.batch ix y             a tickerplant batch: a slot may appear many times. Split on the pod into rounds, the
+//                              k-th print of each slot in round k, run in order; one network round trip for the lot.
+//                              -&gt; the same eight columns, one row per print, in the order given
+#include &quot;../cudad.h&quot;
 #include &lt;curand_kernel.h&gt;
 
 namespace {
-struct Par { double mu = -1, phi = 0.97, sig = 0.15, tau = 0.3; int k = 0; };
+struct Par { double mu = -1, phi = 0.97, sig = 0.15, tau = 0.3; int k = 0, mode = 0, qs = 0; };
 struct Smc {
   int S = 0, N = 0; unsigned long long seed = 0; Par p;
-  double *X = nullptr, *XM = nullptr, *W = nullptr, *LL = nullptr, *YP = nullptr; unsigned long long* T = nullptr;
-  void release() { cudaFree(X); cudaFree(XM); cudaFree(W); cudaFree(LL); cudaFree(YP); cudaFree(T);
-    X = XM = W = LL = YP = nullptr; T = nullptr; S = N = 0; }
+  double *X = nullptr, *XM = nullptr, *W = nullptr, *LL = nullptr, *YP = nullptr; unsigned long long* T = nullptr; int* A = nullptr;
+  void release() { cudaFree(X); cudaFree(XM); cudaFree(W); cudaFree(LL); cudaFree(YP); cudaFree(T); cudaFree(A);
+    X = XM = W = LL = YP = nullptr; T = nullptr; A = nullptr; S = N = 0; }
 } G;
 
 __device__ double lw(double y, double x) { return -0.5 * (x + y * y * exp(-x)); }
@@ -1349,7 +1356,7 @@ __device__ double lpi(const Par&amp; p, double y, double x, double xm, bool firs
 }
 
 __global__ void tick(Par p, int N, const int* ix, const double* y, const double* Zq, const double* Uq,
-                     double* X, double* XM, double* W, double* LL, double* YP, unsigned long long* T,
+                     double* X, double* XM, double* W, double* LL, double* YP, unsigned long long* T, int* A,
                      double* out, int nb, unsigned long long seed) {
   extern __shared__ double sh[];
   double *xs = sh, *ms = sh + N, *cs = sh + 2 * N;
@@ -1358,25 +1365,36 @@ __global__ void tick(Par p, int N, const int* ix, const double* y, const double*
   int b = blockIdx.x, i = threadIdx.x, s = ix[b];
   size_t o = (size_t)s * N + i;
   unsigned long long t = T[s];
-  bool q = Zq != nullptr;                               // q's draws, or Philox
+  bool q = Zq != nullptr;                               // q&#x27;s draws, or Philox
   curandStatePhilox4_32_10_t r;
-  if (!q) curand_init(seed, (unsigned long long)s * N + i, t * (2ull + 2ull * p.k), &amp;r);
+  if (!q) curand_init(seed, (unsigned long long)s * N + i, t * (16ull + 16ull * p.k), &amp;r);   // a tick&#x27;s budget, in 32-bit draws: a double normal can take 4, a double uniform 2
   double z = q ? Zq[(size_t)b * N + i] : curand_normal_double(&amp;r);
-  double x, xm = 0; int acc = 0;
+  double x, xm = 0; int acc = 0, anc = i;
   if (i == 0) accs = 0;
+  bool warm = p.mode == 1 &amp;&amp; !q;
 
   if (t == 0) {
     x = p.mu + z * p.sig / sqrt(1 - p.phi * p.phi);   // .svb.init
+    if (warm) { double lp = lpi(p, y[b], x, 0, true);   // warm MH: the chain starts at y_1&#x27;s posterior under the stationary prior
+      for (int j = 0; j &lt; p.k; j++) { double x1 = x + p.tau * curand_normal_double(&amp;r), l1 = lpi(p, y[b], x1, 0, true);
+        if (log(curand_uniform_double(&amp;r)) &lt; l1 - lp) { x = x1; lp = l1; acc++; } } }
+  } else if (warm) {
+    // warm MH: no resampling. Each particle is a chain: step from its own x_{t-1}, then k MH steps on x_t
+    // targeting p(x_t | x_{t-1}, y_t). Every chain weighs the same.
+    double xa = X[o]; x = p.mu + p.phi * (xa - p.mu) + p.sig * z; double lp = lpi(p, y[b], x, xa, false);
+    for (int j = 0; j &lt; p.k; j++) { double x1 = x + p.tau * curand_normal_double(&amp;r), l1 = lpi(p, y[b], x1, xa, false);
+      if (log(curand_uniform_double(&amp;r)) &lt; l1 - lp) { x = x1; lp = l1; acc++; } }
+    xm = xa;
   } else {
-    // resample by the previous weights: q's syst, c binr (last c)*(u+til n)%n, c the running sum
+    // resample by the previous weights: q&#x27;s syst, c binr (last c)*(u+til n)%n, c the running sum
     xs[i] = X[o]; ms[i] = XM[o]; cs[i] = W[o];
     __syncthreads();
-    if (i == 0) { for (int j = 1; j &lt; N; j++) cs[j] += cs[j - 1];   // sequential, as q's sums
+    if (i == 0) { for (int j = 1; j &lt; N; j++) cs[j] += cs[j - 1];   // sequential, as q&#x27;s sums
                   u0 = q ? Uq[b] : curand_uniform_double(&amp;r); }
     __syncthreads();
     double tgt = cs[N - 1] * (u0 + i) / N; int lo = 0, hi = N - 1;
     while (lo &lt; hi) { int md = (lo + hi) &gt;&gt; 1; if (cs[md] &lt; tgt) lo = md + 1; else hi = md; }   // first c &gt;= tgt
-    double xa = xs[lo], ma = ms[lo];
+    double xa = xs[lo], ma = ms[lo]; anc = lo;
     __syncthreads();                                     // xs, ms and cs are reused below
     // resample-move: k MH steps on x_{t-1}, given its parent and y_{t-1}
     if (!q &amp;&amp; p.k &gt; 0) {
@@ -1390,111 +1408,173 @@ __global__ void tick(Par p, int N, const int* ix, const double* y, const double*
     x = p.mu + p.phi * (xa - p.mu) + p.sig * z;       // .svb.prop
   }
   // weigh, stably: l - max l, as .pf.step
-  double l = lw(y[b], x);
+  double l = warm ? 0.0 : lw(y[b], x);
   xs[i] = l; __syncthreads();
   if (i == 0) { double m = xs[0]; for (int j = 1; j &lt; N; j++) m = fmax(m, xs[j]); red[0] = m; }
   __syncthreads();
   double w = exp(l - red[0]);
   cs[i] = w; ms[i] = w * exp(0.5 * x); if (acc) atomicAdd(&amp;accs, acc);
   __syncthreads();
-  if (i == 0) {                                          // sequential sums, as q's sum
+  if (i == 0) {                                          // sequential sums, as q&#x27;s sum
     double sw = 0, sw2 = 0, sv = 0; for (int j = 0; j &lt; N; j++) { sw += cs[j]; sw2 += cs[j] * cs[j]; sv += ms[j]; }
     double dll = red[0] + log(sw / N);
     LL[s] = (t == 0 ? 0.0 : LL[s]) + dll; YP[s] = y[b]; T[s] = t + 1;
     out[0 * nb + b] = sv / sw;                           // posterior mean of exp(h/2), the volatility
     out[1 * nb + b] = sw * sw / sw2;                     // effective number of particles
-    out[2 * nb + b] = (t &gt; 0 &amp;&amp; p.k &gt; 0 &amp;&amp; !q) ? (double)accs / ((double)N * p.k) : 0.0;
+    out[2 * nb + b] = ((t &gt; 0 || warm) &amp;&amp; p.k &gt; 0 &amp;&amp; !q) ? (double)accs / ((double)N * p.k) : 0.0;
     out[3 * nb + b] = LL[s];                             // log p(y_1..t), running
     out[4 * nb + b] = dll;                               // log p(y_t | y_1..t-1)
   }
-  X[o] = x; XM[o] = xm; W[o] = w;
+  if (p.qs) {                                            // weighted quantiles of x_t, as .pf.wq: sort, run the weights, binr
+    __syncthreads(); xs[i] = x; cs[i] = w; __syncthreads();
+    if (i == 0) {
+      for (int g = N / 2; g &gt; 0; g /= 2) for (int a = g; a &lt; N; a++) {   // shell sort of (x, w) by x
+        double kx = xs[a], kw = cs[a]; int c = a; while (c &gt;= g &amp;&amp; xs[c - g] &gt; kx) { xs[c] = xs[c - g]; cs[c] = cs[c - g]; c -= g; }
+        xs[c] = kx; cs[c] = kw; }
+      for (int j = 1; j &lt; N; j++) cs[j] += cs[j - 1];
+      const double qq[3] = { .05, .5, .95 };
+      for (int h = 0; h &lt; 3; h++) { double tg = qq[h] * cs[N - 1]; int lo = 0, hi = N - 1;
+        while (lo &lt; hi) { int md = (lo + hi) &gt;&gt; 1; if (cs[md] &lt; tg) lo = md + 1; else hi = md; }
+        out[(5 + h) * nb + b] = xs[lo]; }
+    }
+  } else if (i == 0) { out[5 * nb + b] = out[6 * nb + b] = out[7 * nb + b] = nan(&quot;&quot;); }
+  X[o] = x; XM[o] = xm; W[o] = w; A[o] = anc;
 }
 }  // namespace
 
 void smc_init(Ctx&amp;, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp; out) {
-  need(in.size() == 3 &amp;&amp; in[0].rank == 0 &amp;&amp; in[1].rank == 0 &amp;&amp; in[2].rank == 0, "smc.init takes S;N;seed");
+  need(in.size() == 3 &amp;&amp; in[0].rank == 0 &amp;&amp; in[1].rank == 0 &amp;&amp; in[2].rank == 0, &quot;smc.init takes S;N;seed&quot;);
   long long S = in[0].v.j, N = in[1].v.j;
-  need(S &gt; 0 &amp;&amp; S &lt;= 100000 &amp;&amp; N &gt;= 2 &amp;&amp; N &lt;= 1024, "smc.init: 0 &lt; S &lt;= 100000, 2 &lt;= N &lt;= 1024");
+  need(S &gt; 0 &amp;&amp; S &lt;= 100000 &amp;&amp; N &gt;= 2 &amp;&amp; N &lt;= 1024, &quot;smc.init: 0 &lt; S &lt;= 100000, 2 &lt;= N &lt;= 1024&quot;);
   G.release(); G.S = (int)S; G.N = (int)N; G.seed = (unsigned long long)in[2].v.j;
   size_t n = (size_t)S * N * 8;
   CK(cudaMalloc(&amp;G.X, n)); CK(cudaMalloc(&amp;G.XM, n)); CK(cudaMalloc(&amp;G.W, n));
-  CK(cudaMalloc(&amp;G.LL, S * 8)); CK(cudaMalloc(&amp;G.YP, S * 8)); CK(cudaMalloc(&amp;G.T, S * 8));
+  CK(cudaMalloc(&amp;G.LL, S * 8)); CK(cudaMalloc(&amp;G.YP, S * 8)); CK(cudaMalloc(&amp;G.T, S * 8)); CK(cudaMalloc(&amp;G.A, n / 2));
   CK(cudaMemset(G.T, 0, S * 8)); CK(cudaMemset(G.LL, 0, S * 8));
   out.push_back(res_atom_j(S * N));
 }
 
 void smc_par(Ctx&amp;, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp;) {
-  need(in.size() == 1 &amp;&amp; in[0].t == T_F &amp;&amp; in[0].rank == 1 &amp;&amp; in[0].r == 5, "smc.par takes mu phi sig tau k");
-  double h[5]; CK(cudaMemcpy(h, in[0].dev, 40, cudaMemcpyDeviceToHost));
-  need(h[2] &gt; 0 &amp;&amp; fabs(h[1]) &lt; 1 &amp;&amp; h[3] &gt; 0 &amp;&amp; h[4] &gt;= 0 &amp;&amp; h[4] &lt;= 100, "smc.par: sig &gt; 0, |phi| &lt; 1, tau &gt; 0, 0 &lt;= k &lt;= 100");
-  G.p.mu = h[0]; G.p.phi = h[1]; G.p.sig = h[2]; G.p.tau = h[3]; G.p.k = (int)h[4];
+  need(in.size() == 1 &amp;&amp; in[0].t == T_F &amp;&amp; in[0].rank == 1 &amp;&amp; in[0].r &gt;= 5 &amp;&amp; in[0].r &lt;= 7, &quot;smc.par takes mu phi sig tau k [mode [qs]]&quot;);
+  double h[7] = { 0, 0, 0, 0, 0, 0, 0 }; CK(cudaMemcpy(h, in[0].dev, in[0].r * 8, cudaMemcpyDeviceToHost));
+  need(h[2] &gt; 0 &amp;&amp; fabs(h[1]) &lt; 1 &amp;&amp; h[3] &gt; 0 &amp;&amp; h[4] &gt;= 0 &amp;&amp; h[4] &lt;= 100, &quot;smc.par: sig &gt; 0, |phi| &lt; 1, tau &gt; 0, 0 &lt;= k &lt;= 100&quot;);
+  need((h[5] == 0 || h[5] == 1) &amp;&amp; (h[6] == 0 || h[6] == 1), &quot;smc.par: mode is 0 or 1, qs 0 or 1&quot;);
+  G.p.mu = h[0]; G.p.phi = h[1]; G.p.sig = h[2]; G.p.tau = h[3]; G.p.k = (int)h[4]; G.p.mode = (int)h[5]; G.p.qs = (int)h[6];
 }
 
 void smc_tick(Ctx&amp; cx, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp; out) {
-  need(G.N, "smc.tick: call smc.init first");
-  need((in.size() == 2 || in.size() == 4) &amp;&amp; in[0].t == T_I &amp;&amp; in[1].t == T_F, "smc.tick takes ix (ints);y [;Z;U]");
-  int nb = (int)in[0].count(); need(nb &gt; 0 &amp;&amp; in[1].count() == (size_t)nb, "smc.tick: ix and y differ in length");
+  need(G.N, &quot;smc.tick: call smc.init first&quot;);
+  need((in.size() == 2 || in.size() == 4) &amp;&amp; in[0].t == T_I &amp;&amp; in[1].t == T_F, &quot;smc.tick takes ix (ints);y [;Z;U]&quot;);
+  int nb = (int)in[0].count(); need(nb &gt; 0 &amp;&amp; in[1].count() == (size_t)nb, &quot;smc.tick: ix and y differ in length&quot;);
   std::vector&lt;int&gt; hix(nb); CK(cudaMemcpy(hix.data(), in[0].dev, nb * 4, cudaMemcpyDeviceToHost));
   std::vector&lt;char&gt; seen(G.S, 0);
-  for (int v : hix) { need(v &gt;= 0 &amp;&amp; v &lt; G.S, "smc.tick: slot out of range"); need(!seen[v], "smc.tick: a slot twice in one round"); seen[v] = 1; }
+  for (int v : hix) { need(v &gt;= 0 &amp;&amp; v &lt; G.S, &quot;smc.tick: slot out of range&quot;); need(!seen[v], &quot;smc.tick: a slot twice in one round&quot;); seen[v] = 1; }
   const double *Z = nullptr, *U = nullptr;
   if (in.size() == 4) {
     need(in[2].t == T_F &amp;&amp; in[2].count() == (size_t)nb * G.N &amp;&amp; in[3].t == T_F &amp;&amp; in[3].count() == (size_t)nb,
-         "smc.tick: Z must be count ix × N floats, U count ix floats");
+         &quot;smc.tick: Z must be count ix × N floats, U count ix floats&quot;);
     Z = in[2].F(); U = in[3].F(); }
-  double* d; CK(cudaMalloc(&amp;d, (size_t)5 * nb * 8));
+  double* d; CK(cudaMalloc(&amp;d, (size_t)8 * nb * 8));
   tick&lt;&lt;&lt;nb, G.N, 3 * G.N * sizeof(double), cx.stream&gt;&gt;&gt;(G.p, G.N, (const int*)in[0].dev, in[1].F(), Z, U,
-                                                         G.X, G.XM, G.W, G.LL, G.YP, G.T, d, nb, G.seed);
+                                                         G.X, G.XM, G.W, G.LL, G.YP, G.T, G.A, d, nb, G.seed);
   CK(cudaGetLastError());
-  for (int j = 0; j &lt; 5; j++) out.push_back(res_dev(T_F, 1, (uint32_t)nb, 0, d + (size_t)j * nb, cx.stream));
+  for (int j = 0; j &lt; 8; j++) out.push_back(res_dev(T_F, 1, (uint32_t)nb, 0, d + (size_t)j * nb, cx.stream));
   cudaFree(d);
 }
 
 void smc_cloud(Ctx&amp; cx, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp; out) {
-  need(G.N, "smc.cloud: call smc.init first");
-  need(in.size() == 1 &amp;&amp; in[0].rank == 0, "smc.cloud takes a slot");
-  long long s = in[0].v.j; need(s &gt;= 0 &amp;&amp; s &lt; G.S, "smc.cloud: slot out of range");
+  need(G.N, &quot;smc.cloud: call smc.init first&quot;);
+  need(in.size() == 1 &amp;&amp; in[0].rank == 0, &quot;smc.cloud takes a slot&quot;);
+  long long s = in[0].v.j; need(s &gt;= 0 &amp;&amp; s &lt; G.S, &quot;smc.cloud: slot out of range&quot;);
   out.push_back(res_dev(T_F, 1, (uint32_t)G.N, 0, G.X + (size_t)s * G.N, cx.stream));
   out.push_back(res_dev(T_F, 1, (uint32_t)G.N, 0, G.W + (size_t)s * G.N, cx.stream));
+  out.push_back(res_dev(T_I, 1, (uint32_t)G.N, 0, G.A + (size_t)s * G.N, cx.stream));
+  out.push_back(res_dev(T_F, 1, (uint32_t)G.N, 0, G.XM + (size_t)s * G.N, cx.stream));
+}
+
+void smc_batch(Ctx&amp; cx, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp; out) {
+  need(G.N, &quot;smc.batch: call smc.init first&quot;);
+  need(in.size() == 2 &amp;&amp; in[0].t == T_I &amp;&amp; in[1].t == T_F &amp;&amp; in[0].count() == in[1].count() &amp;&amp; in[0].count() &gt; 0, &quot;smc.batch takes ix (ints);y, of one length&quot;);
+  int n = (int)in[0].count();
+  std::vector&lt;int&gt; hix(n); std::vector&lt;double&gt; hy(n);
+  CK(cudaMemcpy(hix.data(), in[0].dev, (size_t)n * 4, cudaMemcpyDeviceToHost));
+  CK(cudaMemcpy(hy.data(), in[1].dev, (size_t)n * 8, cudaMemcpyDeviceToHost));
+  std::vector&lt;int&gt; seen(G.S, 0), round(n); int R = 0;
+  for (int i = 0; i &lt; n; i++) { need(hix[i] &gt;= 0 &amp;&amp; hix[i] &lt; G.S, &quot;smc.batch: slot out of range&quot;); round[i] = seen[hix[i]]++; if (round[i] + 1 &gt; R) R = round[i] + 1; }
+  std::vector&lt;double&gt; res((size_t)8 * n);
+  int *dix; double *dy, *d; CK(cudaMalloc(&amp;dix, (size_t)n * 4)); CK(cudaMalloc(&amp;dy, (size_t)n * 8)); CK(cudaMalloc(&amp;d, (size_t)8 * n * 8));
+  std::vector&lt;double&gt; part((size_t)8 * n);
+  for (int r = 0; r &lt; R; r++) {                                   // round r: every slot&#x27;s r-th print, in arrival order
+    std::vector&lt;int&gt; ri, pos; std::vector&lt;double&gt; ry;
+    for (int i = 0; i &lt; n; i++) if (round[i] == r) { ri.push_back(hix[i]); ry.push_back(hy[i]); pos.push_back(i); }
+    int nb = (int)ri.size();
+    CK(cudaMemcpyAsync(dix, ri.data(), (size_t)nb * 4, cudaMemcpyHostToDevice, cx.stream));
+    CK(cudaMemcpyAsync(dy, ry.data(), (size_t)nb * 8, cudaMemcpyHostToDevice, cx.stream));
+    tick&lt;&lt;&lt;nb, G.N, 3 * G.N * sizeof(double), cx.stream&gt;&gt;&gt;(G.p, G.N, dix, dy, nullptr, nullptr,
+                                                           G.X, G.XM, G.W, G.LL, G.YP, G.T, G.A, d, nb, G.seed);
+    CK(cudaGetLastError());
+    CK(cudaMemcpyAsync(part.data(), d, (size_t)8 * nb * 8, cudaMemcpyDeviceToHost, cx.stream));
+    CK(cudaStreamSynchronize(cx.stream));
+    for (int j = 0; j &lt; 8; j++) for (int b = 0; b &lt; nb; b++) res[(size_t)j * n + pos[b]] = part[(size_t)j * nb + b];
+  }
+  cudaFree(dix); cudaFree(dy); cudaFree(d);
+  for (int j = 0; j &lt; 8; j++) { Res x; x.t = T_F; x.rank = 1; x.r = (uint32_t)n; x.host.resize((size_t)n * 8);
+    memcpy(x.host.data(), res.data() + (size_t)j * n, (size_t)n * 8); out.push_back(std::move(x)); }
 }</pre></div>
     <p class="warn">As built, a tick keeps Chapter Six's order exactly: resample by yesterday's weights, then (with k &gt; 0) move, then propagate, then weigh, so the move acts on yesterday's state given its parent and yesterday's return. The figure above draws the same steps starting from the weigh. It always resamples; <code>.pf.stepE</code>'s threshold is a branch still to add.</p>
   </div></details>
 
 
-  <details class="srcfile" id="src-rg"><summary><span class="fn">rg.q</span><span class="role">the subscriber</span><span class="lc">sketch</span></summary><div class="body">
-    <p class="desc"><code>rt.q</code> with <code>.rt.one'</code> replaced. A batch from the tickerplant may hold several prints of one symbol; they are split into rounds, each with at most one print per symbol, so each symbol's state still advances in arrival order.</p>
-    <div class="code"><pre><span class="c">/ rg.q — Chapter Six's subscriber, with the particles on the GPU.</span>
-<span class="c">/ q rg.q localhost:5010 -p 5014     needs the tunnel up: 127.0.0.1:7070 → cudad</span>
+  <details class="srcfile" id="src-rg"><summary><span class="fn">rg.q</span><span class="role">the subscriber, for KDB-X or peachq</span><span class="lc">built</span></summary><div class="body">
+    <p class="desc">Chapter Six's subscriber with the particles on the GPU. One call a tickerplant batch; the pod splits it into rounds. With <code>.pf</code> loaded it runs q's own filter beside the GPU's, for A5's check.</p>
+    <div class="code"><pre>/ rg.q — Part I live: a particle filter for every symbol a tickerplant prints, the particles on the GPU.
+/ A5, on the Mac:   q rg.q :5013 -p 5014            the tunnel up, 127.0.0.1:7070 → cudad on the pod
+/ Q2, on the pod:   peachq rg.q :5013 -p 5014       the reverse tunnel up; cudad on the same machine
+/ Subscribes to exec-tca-stack&#x27;s trades on the chained tickerplant. Each print&#x27;s return since its symbol&#x27;s last,
+/ in bps, is one observation. A batch goes to the card in one call (smc.batch): the pod splits it into rounds.
 \l cu.q
 \l gs.q
+.rg.N:1024; .rg.cap:64                                         / particles a symbol; symbol slots
+if[`c in key `.rg; @[.cu.close;.rg.c;::]]                      / a reload: cudad serves one connection at a time
 .rg.c:.cu.open[`127.0.0.1;7070]
-.gs.init[.rg.c;2000;1024;42]                                  <span class="c">/ 2,000 slots of 1,024 particles</span>
-.gs.par[.rg.c;-1 .97 .15 .3 2f]                               <span class="c">/ mu phi sigma tau k</span>
-.rg.S:`symbol$()                                              <span class="c">/ slot i is .rg.S i</span>
-.rg.lp:(`symbol$())!`float$()                                 <span class="c">/ last price a sym</span>
-.rg.yp:(`symbol$())!`float$()                                 <span class="c">/ last return a sym</span>
-latent:([] time:`timespan$(); sym:`symbol$(); price:`float$(); vol:`float$(); lo:`float$(); hi:`float$(); ess:`float$(); acc:`float$(); dll:`float$())
+.gs.init[.rg.c;.rg.cap;.rg.N;42]; .gs.par[.rg.c;-1 .97 .15 .3 0];
+.rg.S:`symbol$(); .rg.lp:(`symbol$())!`float$()                / slot i is .rg.S i; each symbol&#x27;s last price
+latent:([] time:`timespan$(); sym:`symbol$(); px:`float$(); y:`float$(); vol:`float$(); ess:`float$(); qvol:`float$(); lag:`timespan$())
+.rg.B:([] at:`timespan$(); n:`long$(); rounds:`long$(); ms:`float$())   / one row a batch
+.rg.off:0D                                                     / the tickerplant&#x27;s clock minus ours
+.rg.ix:{[s] .rg.S,:distinct s except .rg.S; if[.rg.cap&lt;count .rg.S; &#x27;&quot;rg: more symbols than slots&quot;]; .rg.S?s}
 
-.rg.ix:{[s] .rg.S,:distinct s except .rg.S; .rg.S?s}
+/ the same filter in q, Chapter Six&#x27;s .pf, one state a symbol, when pf.q and models.q are loaded (A5&#x27;s check)
+.rg.ref:`pf in key `; .rg.qs:(`symbol$())!(); .rg.p:-1 .97 .15
+.rg.q1:{[sy;y] s:$[sy in key .rg.qs; .pf.step[.svb.m;.rg.p;.rg.qs sy;y;0f;.mc.nrm .rg.N;first 1?1f]; .pf.start[.svb.m;.rg.p;y;.mc.nrm .rg.N]];
+  .rg.qs[sy]:s; (s[1] wsum exp .5*s 0)%sum s 1}
 
-<span class="c">/ one round: at most one print per sym</span>
-.rg.round:{[x]
-  new:not x[`sym] in key .rg.lp;
-  .rg.lp,:exec sym!price from x where new;                    <span class="c">/ a first print only sets the price</span>
-  x:x where not new;
+upd:{[t;x] if[not t=`trade; :()];
+  if[not 98h=type x; x:flip (`time`sym`venue`px`size`cond`tid)!x];
+  t0:.z.N; x:select time,sym,px from x;
+  x:update pp:(.rg.lp sym)^prev px by sym from x;              / the price before each print, in or before this batch
+  .rg.lp,:exec last px by sym from x;
+  x:select from x where not null pp;
   if[0=count x; :()];
-  y:100*log x[`price]%.rg.lp x`sym;                           <span class="c">/ percent log return since its last print</span>
-  r:.gs.step[.rg.c;.rg.ix x`sym;y;0f^.rg.yp x`sym];
-  .rg.lp,:exec sym!price from x; .rg.yp,:x[`sym]!y;
-  `latent insert (select time,sym,price from x),'r;}
+  y:1e4*log x[`px]%x`pp;                                       / bps since the symbol&#x27;s last print
+  r:.gs.batch[.rg.c;.rg.ix x`sym;y];
+  qv:$[.rg.ref; .rg.q1&#x27;[x`sym;y]; count[x]#0n];
+  if[0=count latent; d:.z.N-first x`time; if[1800000000000&lt;abs d; .rg.off::neg 0D01*`long$d%0D01]];   / another time zone: whole hours
+  `latent insert (x`time;x`sym;x`px;y;r`vol;r`ess;qv;(.z.N+.rg.off)-x`time);
+  `.rg.B insert (t0;count x;max exec count i by sym from x;1e-6*`long$.z.N-t0);}
 
-upd:{[t;x]
-  if[not t=`trade; :()];
-  if[not 98h=type x; x:flip (`time`sym`price`size)!x];
-  x:update k:til count i by sym from x;                       <span class="c">/ k: the k-th print of its sym in this batch</span>
-  {[x;j] .rg.round select from x where k=j}[x] each til 1+max x`k;}
+/ the tickerplant stamps time on its own clock; on the Mac that is ours, on the pod both clocks are NTP&#x27;s (a few ms)
 
-if[count .z.x; .rg.h:hopen hsym `$.z.x 0; .rg.h(".u.sub";`trade;`)];</pre></div>
+/ what A5 and Q2 record
+.rg.pct:{[a;x] asc[x] floor 1e-9+a*-1+count x}
+.rg.report:{[] L:1e-6*`long$latent`lag; b:.rg.B;
+  -1 &quot;batches &quot;,string[count b],&quot;, prints &quot;,string[count latent],&quot;, rounds a batch &quot;,string[avg b`rounds],&quot;, symbols &quot;,string count .rg.S;
+  -1 &quot;call ms, median and 99%: &quot;,string[.rg.pct[.5;b`ms]],&quot; &quot;,string .rg.pct[.99;b`ms];
+  -1 &quot;publish to estimate, ms, median and 99%: &quot;,string[.rg.pct[.5;L]],&quot; &quot;,string .rg.pct[.99;L];
+  if[.rg.ref; show select n:count i, gpuVol:avg vol, qVol:avg qvol, ratio:avg[vol]%avg qvol by sym from latent];}
+
+if[count .z.x; if[`h in key `.rg; @[hclose;.rg.h;::]]; .rg.h:hopen `$&quot;:&quot;,$[&quot;:&quot;=first a:.z.x 0;&quot;localhost&quot;,a;a]; .rg.h &quot;.u.sub[`trade;`]&quot;];      / as exec-tca-stack&#x27;s tca.q subscribes
+</pre></div>
   </div></details>
 
   </div>
@@ -1578,16 +1658,20 @@ q)max abs[(avg each v5)-avg each v0]%sqrt ((var each v0)+var each v5)%64
   <div class="lab" id="lab-a5">
     <div class="notes">
       <h3><span class="n">A5</span>Live, Behind the Chain</h3>
-      <div class="where">Run on the Mac, one tab each</div>
-      <p>Exec-tca-stack's feed and tickerplant, a chained tickerplant, <a href="https://rohanshiloh.github.io/mcmc-particle/">Chapter Six</a>'s <code>rt.q</code> and this <code>rg.q</code> side by side on the same prints. Compare their <code>latent</code> tables symbol by symbol: with k = 0 and enough particles their volatility estimates should agree to Monte Carlo noise. Then watch the chained tickerplant's queue to <code>rg.q</code> as the number of symbols rises.</p>
+      <div class="where">Run on the Mac, one tab each, and the <span class="tag tany">POD</span></div>
+      <p><a href="https://rohanshiloh.github.io/exec-tca-stack/">Exec-tca-stack</a>'s feed, tickerplant and chained tickerplant, and <code>rg.q</code> subscribed to the chained one, with <a href="https://rohanshiloh.github.io/mcmc-particle/">Chapter Six</a>'s <code>.pf</code> loaded so that every print also runs through the same filter in q. Each print's return since its symbol's last, in bps, is one observation. A tickerplant batch can hold several prints of one symbol, so it goes to the card whole: <code>smc.batch</code> splits it on the pod into rounds, the k-th print of each symbol in round k, and runs them in order. One network round trip a batch, however many rounds.</p>
     </div>
     <div class="cmds">
-      <div class="code"><pre data-lang="sh">cd ~/Code/exec-tca-stack &amp;&amp; q tick.q sym . -p 5010
-cd ~/Code/exec-tca-stack &amp;&amp; q chainedtick.q localhost:5010 -p 5011
-cd ~/Code/mcmc-particle  &amp;&amp; q rt.q localhost:5011 -p 5013
-cd ~/Code/cuda-q         &amp;&amp; q rg.q localhost:5011 -p 5014</pre></div>
+      <div class="code"><pre data-lang="sh">cd ~/Code/exec-tca-stack &amp;&amp; q tick.q sym ./log -p 5010
+cd ~/Code/exec-tca-stack &amp;&amp; q tick/chainedtick.q :5010 -p 5013
+cd ~/Code/exec-tca-stack &amp;&amp; q feed.q :5010
+cd ~/Code/mcmc-particle  &amp;&amp; q pf.q :5013 -p 5014      # then \l models.q, \cd ../cuda-q, \l rg.q</pre></div>
+      <div class="tbl"><table>
+        <thead><tr><th>symbol</th><th>prints</th><th>GPU vol</th><th>q vol</th><th>ratio</th></tr></thead>
+        <tbody><tr><td>AAPL</td><td>1,863</td><td>0.4213</td><td>0.4213</td><td>1.000</td></tr><tr><td>AMZN</td><td>2,385</td><td>0.4844</td><td>0.4832</td><td>1.002</td></tr><tr><td>GOOGL</td><td>1,728</td><td>0.4447</td><td>0.4447</td><td>1.000</td></tr><tr><td>JPM</td><td>1,892</td><td>0.4077</td><td>0.4078</td><td>1.000</td></tr><tr><td>META</td><td>1,914</td><td>0.2585</td><td>0.2592</td><td>0.997</td></tr><tr><td>MSFT</td><td>1,723</td><td>0.2455</td><td>0.2456</td><td>0.999</td></tr><tr><td>NVDA</td><td>1,620</td><td>0.4865</td><td>0.4857</td><td>1.002</td></tr><tr><td>TSLA</td><td>2,567</td><td>0.3878</td><td>0.3878</td><td>1.000</td></tr></tbody></table></div>
     </div>
-    <p class="notice wide"><b>Record:</b> the largest symbols-per-second <code>rg.q</code> keeps up with, and <code>rt.q</code>'s for comparison.</p>
+    <p class="notice wide"><b>Measured</b> (RTX 4090 pod in Illinois, KDB-X on the Mac in Toronto; 26 Dec 2026): 1,211 batches and 15,692 prints over 8 symbols, 3.7 rounds a batch. The call took 38 ms at the median and 46 ms at the 99th percentile, inside the feed's 100 ms tick, so <code>rg.q</code> never fell behind; from the tickerplant's stamp to the estimate in <code>latent</code> took 42 ms at the median and 147 ms at the 99th. Every symbol's mean volatility agrees with q's own filter to within 0.3%, which is Monte Carlo noise between two filters drawing different numbers.</p>
+    <p class="warn wide"><b>Two things the live run taught.</b> <code>cudad</code> serves one connection at a time: a client that is interrupted mid-call leaves a half-open connection, and every later client queues behind it until the daemon restarts; <code>rg.q</code> now closes its old connections when reloaded. And a subscription opened from a handle built with <code>hsym</code> on <code>":5013"</code> answered every query with its own handle number under KDB-X 5.0; an explicit <code>`:localhost:5013</code>, as <code>tca.q</code> uses, works.</p>
   </div>
 
   <div class="fns"><ol>
@@ -2095,13 +2179,17 @@ cd /workspace/mcmc-particle &amp;&amp; /workspace/peachq/q pf.q</pre></div>
     <div class="notes">
       <h3><span class="n">Q2</span>Behind the Mac's Tickerplant</h3>
       <div class="where">Run on the Mac and the <span class="tag tany">POD</span></div>
-      <p>A peachq subscriber on the pod, reached through a reverse SSH tunnel, subscribing to the KDB-X tickerplant with <code>.u.sub</code>. Measure the one-way delay from publish to <code>upd</code>, and whether <code>-9!</code> decodes every message the tickerplant sends.</p>
+      <p>Design B, live. peachq, built from source on the pod in under a minute, runs the same <code>rg.q</code>: it loads the Linux <code>cu.so</code> with <code>2:</code>, talks to a <code>cudad</code> on the same machine, and subscribes to the Mac's chained tickerplant through a reverse SSH tunnel. Only the tickerplant's stream crosses the internet; every GPU call stays on the pod.</p>
     </div>
     <div class="cmds">
-      <div class="code"><pre data-lang="sh">cd ~/Code/cuda-q &amp;&amp; ssh -N -R 5010:127.0.0.1:5010 root@&lt;pod-ip&gt; -p &lt;ssh-port&gt;   # the pod reaches the Mac's tickerplant
-cd /workspace/cuda-q &amp;&amp; /workspace/peachq/q rgb.q 127.0.0.1:5010 -p 5014</pre></div>
+      <div class="code"><pre data-lang="sh">cd ~/Code/cuda-q &amp;&amp; ssh -N -f -R 5013:127.0.0.1:5013 root@&lt;pod-ip&gt; -p &lt;ssh-port&gt;
+cd /workspace/peachq &amp;&amp; make
+cd /workspace/cuda-q &amp;&amp; make linux &amp;&amp; /workspace/peachq/q rg.q :5013 -p 5014</pre></div>
+      <div class="tbl"><table>
+        <thead><tr><th>per batch, ms</th><th>A5: KDB-X on the Mac</th><th>Q2: peachq on the pod</th></tr></thead>
+        <tbody><tr><td>GPU call, median / 99%</td><td>38 / 46</td><td><b>1.4 / 3.0</b></td></tr><tr><td>publish to estimate, median / 99%</td><td>42 / 147</td><td><b>19 / 34</b></td></tr></tbody></table></div>
     </div>
-    <p class="notice wide"><b>Record:</b> messages decoded and failed; delay at the median and 99th percentile, against the GPU round trip from <a href="#lab-d1">D1</a>.</p>
+    <p class="notice wide"><b>Measured</b> (26 Dec 2026): 1,198 batches and 14,073 prints, every message from the KDB-X tickerplant decoded by peachq without an error. The GPU call fell from 38 ms to 1.4 ms, because the card is now a loopback away; the estimate trails the tickerplant's stamp by 19 ms at the median, about the one-way trip from Toronto to Illinois. The two clocks here are different machines', both on NTP, so the delays are good to a few milliseconds; the pod's UTC is set back by whole hours to Toronto's time.</p>
   </div>
   <div class="fns"><ol>
     <li id="fn-q1"><span class="fnn">13</span><span>peachq is not affiliated with KX; q and kdb+ are KX's trademarks. Its repository is a read-only release mirror, so changes are proposed as issues, not pull requests. <a class="back" href="#fnr-q1">↩</a></span></li>
