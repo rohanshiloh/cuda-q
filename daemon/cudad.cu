@@ -14,6 +14,7 @@ static Op OPS[] = {
   {"ops", op_ops}, {"put", op_put}, {"get", op_get}, {"free", op_free},        // the connector
   {"normals", op_normals}, {"mmu", op_mmu}, {"chol", op_chol},                 // the building blocks
   {"smc.init", smc_init}, {"smc.par", smc_par}, {"smc.tick", smc_tick}, {"smc.cloud", smc_cloud},   // I
+  {"path.lives", path_lives},                                                 // IV
 };
 static const size_t NOPS = sizeof OPS / sizeof OPS[0];
 

@@ -67,3 +67,6 @@ void smc_init(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void smc_par(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void smc_tick(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void smc_cloud(Ctx&, std::vector<Arg>&, std::vector<Res>&);
+
+// Part IV, daemon/ops/path.cu
+void path_lives(Ctx&, std::vector<Arg>&, std::vector<Res>&);
