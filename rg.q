@@ -6,12 +6,13 @@
 \l cu.q
 \l gs.q
 .rg.N:1024; .rg.cap:64                                         / particles a symbol; symbol slots
+if[`c in key `.rg; @[.cu.close;.rg.c;::]]                      / a reload: cudad serves one connection at a time
 .rg.c:.cu.open[`127.0.0.1;7070]
 .gs.init[.rg.c;.rg.cap;.rg.N;42]; .gs.par[.rg.c;-1 .97 .15 .3 0];
 .rg.S:`symbol$(); .rg.lp:(`symbol$())!`float$()                / slot i is .rg.S i; each symbol's last price
 latent:([] time:`timespan$(); sym:`symbol$(); px:`float$(); y:`float$(); vol:`float$(); ess:`float$(); qvol:`float$(); lag:`timespan$())
 .rg.B:([] at:`timespan$(); n:`long$(); rounds:`long$(); ms:`float$())   / one row a batch
-.rg.off:0D                                                     / the tickerplant's clock minus ours (.rg.sync)
+.rg.off:0D                                                     / the tickerplant's clock minus ours
 .rg.ix:{[s] .rg.S,:distinct s except .rg.S; if[.rg.cap<count .rg.S; '"rg: more symbols than slots"]; .rg.S?s}
 
 / the same filter in q, Chapter Six's .pf, one state a symbol, when pf.q and models.q are loaded (A5's check)
@@ -29,11 +30,11 @@ upd:{[t;x] if[not t=`trade; :()];
   y:1e4*log x[`px]%x`pp;                                       / bps since the symbol's last print
   r:.gs.batch[.rg.c;.rg.ix x`sym;y];
   qv:$[.rg.ref; .rg.q1'[x`sym;y]; count[x]#0n];
+  if[0=count latent; d:.z.N-first x`time; if[1800000000000<abs d; .rg.off::neg 0D01*`long$d%0D01]];   / another time zone: whole hours
   `latent insert (x`time;x`sym;x`px;y;r`vol;r`ess;qv;(.z.N+.rg.off)-x`time);
   `.rg.B insert (t0;count x;max exec count i by sym from x;1e-6*`long$.z.N-t0);}
 
-/ the tickerplant's clock against ours: the round trip of a sync query, the remote time taken at its middle
-.rg.sync:{[h] r:{[h;i] a:.z.N; b:h".z.N"; c:.z.N; (c-a;b-a+`timespan$(`long$c-a) div 2)}[h] each til 9; .rg.off::last r[;1] where r[;0]=min r[;0]}
+/ the tickerplant stamps time on its own clock; on the Mac that is ours, on the pod both clocks are NTP's (a few ms)
 
 / what A5 and Q2 record
 .rg.pct:{[a;x] asc[x] floor 1e-9+a*-1+count x}
@@ -43,4 +44,4 @@ upd:{[t;x] if[not t=`trade; :()];
   -1 "publish to estimate, ms, median and 99%: ",string[.rg.pct[.5;L]]," ",string .rg.pct[.99;L];
   if[.rg.ref; show select n:count i, gpuVol:avg vol, qVol:avg qvol, ratio:avg[vol]%avg qvol by sym from latent];}
 
-if[count .z.x; .rg.h:hopen hsym `$.z.x 0; .rg.sync .rg.h; .rg.h(".u.sub";`trade;`)];
+if[count .z.x; if[`h in key `.rg; @[hclose;.rg.h;::]]; .rg.h:hopen `$":",$[":"=first a:.z.x 0;"localhost",a;a]; .rg.h ".u.sub[`trade;`]"];      / as exec-tca-stack's tca.q subscribes
