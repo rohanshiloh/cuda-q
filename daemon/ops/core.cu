@@ -56,12 +56,31 @@ __global__ static void zero_upper(double* S, int k, int nb) {
   if (b < nb && i < k && j < k && j > i) S[(size_t)b * k * k + (size_t)i * k + j] = 0.0;
 }
 
+__global__ static void zero_upper_big(double* L, int k) {   // row i, columns from blockIdx.y
+  int i = blockIdx.x, j = threadIdx.x + blockIdx.y * blockDim.x;
+  if (i < k && j < k && j > i) L[(size_t)i * k + j] = 0.0;
+}
+
 void op_chol(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
   need(in.size() == 2 && in[1].rank == 0 && in[1].t == -T_J, "chol takes S;k");
   const Arg& S = in[0]; long long k = in[1].v.j;
-  need(S.t == T_F && S.rank >= 1 && k > 0 && k <= 32, "chol: S float, 0 < k <= 32");
+  need(S.t == T_F && S.rank >= 1 && k > 0 && k <= 16384, "chol: S float, 0 < k <= 16384");
   size_t n = S.count(); need(n % (size_t)(k * k) == 0, "chol: length is not a multiple of k*k");
   int nb = (int)(n / (size_t)(k * k));
+  need(nb == 1 || k <= 32, "chol: a stack of matrices needs k <= 32; one matrix may be up to 16384");
+  if (nb == 1 && k > 32) {                         // one big matrix: cuSOLVER's blocked potrf, not the batched kernel
+    double* L; int* info; CK(cudaMalloc(&L, n * 8)); CK(cudaMalloc(&info, 4));
+    CK(cudaMemcpyAsync(L, S.dev, n * 8, cudaMemcpyDeviceToDevice, cx.stream));
+    int lw; CS(cusolverDnDpotrf_bufferSize(cx.solver, CUBLAS_FILL_MODE_UPPER, (int)k, L, (int)k, &lw));
+    double* wk; CK(cudaMalloc(&wk, (size_t)lw * 8));
+    CS(cusolverDnDpotrf(cx.solver, CUBLAS_FILL_MODE_UPPER, (int)k, L, (int)k, wk, lw, info));
+    zero_upper_big<<<dim3((unsigned)k, (unsigned)((k + 255) / 256)), 256, 0, cx.stream>>>(L, (int)k);
+    CK(cudaGetLastError());
+    int h; CK(cudaMemcpyAsync(&h, info, 4, cudaMemcpyDeviceToHost, cx.stream)); CK(cudaStreamSynchronize(cx.stream));
+    cudaFree(wk); cudaFree(info);
+    if (h) { cudaFree(L); throw OpError("the matrix is not positive definite"); }
+    out.push_back(res_dev(T_F, 1, (uint32_t)n, 0, L, cx.stream)); cudaFree(L); return;
+  }
   double* L; CK(cudaMalloc(&L, n * 8));
   CK(cudaMemcpyAsync(L, S.dev, n * 8, cudaMemcpyDeviceToDevice, cx.stream));
   std::vector<double*> ptrs(nb); for (int b = 0; b < nb; b++) ptrs[b] = L + (size_t)b * k * k;
