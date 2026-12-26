@@ -350,7 +350,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
 
   <div id="status" class="shard-note">
     <div class="note-title">What Is Measured, and What Is Not</div>
-    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. Every part is built and measured: Part I passed A1, Part II V1 and V2, Part III X1 and X2, Part IV P1 to P3, all on RTX 4090 pods on 26 December 2026. peachq's first checks (Q1) are measured too. Still to run: Part I's labs A2–A5, the cost split D1 and the card comparison D2, and peachq's Q2; their cells are marked <span class="pend">—</span>. All the source shown is the code that ran.</p>
+    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. Every part is built and measured: Part I passed A1, Part II V1 and V2, Part III X1 and X2, Part IV P1 to P3, all on RTX 4090 pods on 26 December 2026. peachq's first checks (Q1) are measured too. Still to run: Part I's live lab A5 and peachq's Q2, the two that stream from the Mac's tickerplant. All the source shown is the code that ran.</p>
   </div>
 
   <div class="fns"><ol>
@@ -1470,15 +1470,17 @@ max abs cpu[;2] - sums g`dll                <span class="c">/ ~1e-12</span></pre
     <div class="notes">
       <h3><span class="n">A2</span>Resampling in a Block</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
-      <p>The kernel's binary search must be q's <code>binr</code>: the first cumulative weight at least the target. Take one tick's weights and uniform from <code>.cu.get</code>, rebuild the ancestors with <code>.pf.syst</code>, and compare. Then check the counts: with systematic resampling, particle i is copied either ⌊N wᵢ⌋ or ⌈N wᵢ⌉ times, never anything else.</p>
+      <p>The kernel's binary search must be q's <code>binr</code>: the first cumulative weight at least the target. The kernel now records each particle's ancestor, and <code>smc.cloud</code> returns it. Before each tick read the weights, run the tick on q's own normals and uniform, rebuild the ancestors with <code>.pf.syst</code>, and compare. Then check the counts: with systematic resampling, particle i is copied either ⌊N wᵢ⌋ or ⌈N wᵢ⌉ times, never anything else.</p>
       <p class="warn">An exclusive scan where an inclusive one was meant shifts every ancestor by one. It passes a "looks random" check and fails this one.</p>
+      <p class="notice"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): over 19 ticks every ancestor is <code>.pf.syst</code>'s, every count is the floor or the ceiling of N wᵢ, and the propagated particles match q's to 4.4 × 10⁻¹⁶.</p>
     </div>
     <div class="cmds">
-      <div class="code"><pre>q)g:.gs.cloud[c;0]                            <span class="c">/ a debug build adds W, Xpre and u</span>
-q)a:.pf.syst[g`W;g`u]
-q)all (g`X)=(g`Xpre) a                      <span class="c">/ the kernel's copies are syst's copies</span>
-q)n:count each group a; e:1024*w%sum w:g`W
-q)all (n&gt;=floor e key n) and n&lt;=ceiling e key n</pre></div>
+      <div class="code"><pre>q)w:(.gs.cloud[c;0])`W                       <span class="c">/ the weights before the tick</span>
+q).gs.stepz[c;enlist 0;enlist y t;enlist Z t;enlist U t];
+q)a:.pf.syst[w;U t]
+q)all a=(.gs.cloud[c;0])`A                  <span class="c">/ the kernel's ancestors are syst's</span>
+q)n:count each group a; e:1024*w%sum w
+q)all (n&gt;=floor e key n)&amp;n&lt;=ceiling e key n</pre></div>
     </div>
   </div>
 
@@ -1486,15 +1488,16 @@ q)all (n&gt;=floor e key n) and n&lt;=ceiling e key n</pre></div>
     <div class="notes">
       <h3><span class="n">A3</span>The Move Is Invariant</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
-      <p>Run the same 250 ticks with k = 0 and k = 5, and compare the clouds' quantiles tick by tick. If the move is right, the quantiles agree up to Monte Carlo noise, and the number of distinct particles is far higher with the move. If the move's target forgot the transition term, the clouds collapse and the quantiles narrow.</p>
-      <p class="notice"><b>Record:</b> distinct particles per tick, k = 0 against k = 5; the largest gap in the 5%, 50% and 95% quantiles, in units of their Monte Carlo standard error; the acceptance rate at τ = 0.3, and the τ that gives about 0.44.</p>
+      <p>Run 64 independent filters on the same 250 ticks, once with k = 0 and once with k = 5, and compare the mean filtered volatility tick by tick in units of its standard error across the 64. If the move is right, the two agree up to noise, and far more of the resampled parents are distinct with the move. If the move's target forgot the transition term, the clouds collapse and the estimates drift.</p>
+      <p class="notice"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): the largest gap over 250 ticks is 2.6 standard errors, and no tick is beyond 3. Distinct parents: 790 to 970 of 1,024 without the move, 1,023 or 1,024 with it. Acceptance at k = 1: 0.63 at τ = 0.2, 0.50 at 0.3, 0.35 at 0.5; 0.44 sits near τ = 0.4.</p>
+      <p class="warn"><b>What A3 caught.</b> The first run failed: a gap of 4 standard errors and 15 ticks beyond 3. Each tick restarted its Philox stream only 2 + 2k draws past the last, but a double normal takes up to four 32-bit draws, so ticks reused each other's randomness, more so the more moves. Each tick now skips 16 + 16k draws. A1 and A2 use q's draws and were never touched; this lab is the only one that could have seen it.</p>
     </div>
     <div class="cmds">
-      <div class="code"><pre>q)run:{[k] .gs.init[c;1;1024;7]; .gs.par[c;-1 .97 .15 .3,k];
-  {[c;y] .gs.step[c;enlist 0;enlist y;enlist 0f]}[c] each y}
-q)r0:raze run 0f; r5:raze run 5f
-q)max abs (r5`vol)-r0`vol                   <span class="c">/ noise-sized</span>
-q)avg r5`acc                                <span class="c">/ tune tau toward 0.44</span></pre></div>
+      <div class="code"><pre>q)run:{[c;S;y;k;tau] .gs.init[c;S;N;7]; .gs.par[c;p,tau,k];
+  {[c;S;y] .gs.step[c;til S;S#y]}[c;S] each y}
+q)v0:(run[c;64;y;0;.3])[;`vol]; v5:(run[c;64;y;5;.3])[;`vol]
+q)max abs[(avg each v5)-avg each v0]%sqrt ((var each v0)+var each v5)%64
+<span class="c">2.5913245013769726</span></pre></div>
     </div>
   </div>
 
@@ -1503,12 +1506,13 @@ q)avg r5`acc                                <span class="c">/ tune tau toward 0.
       <h3><span class="n">A4</span>Warm MH against Resample-Move</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>Simulate a path whose log-variance jumps by 2 at tick 500. Run both samplers with the same arithmetic: N chains of k steps per tick against N particles with k moves per tick. Measure how many ticks each takes for its median to come within one posterior standard deviation of the truth, and how often the truth sits inside its 5–95% band over the following 100 ticks.</p>
-      <p class="notice"><b>Record:</b> ticks to catch up, and band coverage after the jump, for k = 1, 2, 5, 10. The expectation is that resample-move catches up in one or two ticks at every k, and warm MH needs many more at small k.</p>
+      <p>Warm MH is a mode of the same kernel: no resampling, each particle a chain that steps from its own past and then takes k MH steps on the new state. The filter reports the weighted 5%, 50% and 95% quantiles of the state each tick.</p>
+      <p class="notice"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): resample-move catches up in 8 ticks at every k, warm MH in 28 or 29. Over the next 100 ticks the truth sits inside resample-move's 5–95% band 84–85% of the time, inside warm MH's 72%. More steps do not help warm MH: each chain explores only around its own past, and only resampling lets the cloud jump to where the data now point. The expectation of one or two ticks was too hopeful; eight is what a 13-sigma shock costs a filter whose model says shocks that size never happen.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
         <thead><tr><th>k</th><th>warm MH: ticks</th><th>RM: ticks</th><th>warm MH: cover</th><th>RM: cover</th></tr></thead>
-        <tbody><tr><td>1</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>2</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>5</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>10</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr></tbody></table></div>
+        <tbody><tr><td>1</td><td>29</td><td>8</td><td>72%</td><td>84%</td></tr><tr><td>2</td><td>28</td><td>8</td><td>72%</td><td>85%</td></tr><tr><td>5</td><td>28</td><td>8</td><td>72%</td><td>84%</td></tr><tr><td>10</td><td>28</td><td>8</td><td>72%</td><td>85%</td></tr></tbody></table></div>
     </div>
   </div>
 
@@ -1719,24 +1723,24 @@ q95  0.516  4431   0.797  14.6</span></pre></div>
     <div class="notes">
       <h3><span class="n">D1</span>Where the Time Goes</h3>
       <div class="where">Run in <span class="tag tsh">Q</span> and <span class="tag tany">POD</span></div>
-      <p>Time one call three ways: from q, round trip (<code>\t</code>); inside <code>cudad</code>, the copies and the kernel, with CUDA events; and the bare network, with an empty request. The difference between the first and the sum of the others is the client and the tunnel. Then sweep S from 1 to 2,000 and N from 128 to 4,096 and find where the GPU call beats <code>rt.q</code>'s loop on the Mac.</p>
-      <p class="notice"><b>Record:</b> the breakdown at S = 500, N = 1,024; the crossover S for each N. Expect the round trip to dominate below a few hundred symbols: that is the price of q staying home.</p>
+      <p>Time one call three ways: from q, round trip; inside <code>cudad</code>, which now times every request (reading the arguments, running the op, writing the reply) and hands the last one back through a <code>time</code> op; and the bare network, with an empty request. What is left over is the payload crossing the link and the client. Then sweep S from 1 to 2,000 and N from 128 to 1,024 and find where the GPU round beats <code>.pf.step</code> on the Mac.</p>
+      <p class="notice"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): at S = 500, N = 1,024 a round took 55.9 ms. The empty request is 39.1 ms of it; inside <code>cudad</code> the round spent 0.12 ms reading, 0.65 ms on the kernel and its copy back, 0.08 ms writing; the remaining 15.8 ms is the 32 KB of results and the request crossing the link. Less than 2% of the call is the GPU. The round beats one q thread from 500 symbols at N = 512 and 1,024, from 2,000 at N = 256, never at 128; on this link it never beats <code>peach</code> below 2,000 symbols (59 ms against 56 at N = 1,024). In North Carolina, with a 25 ms round trip, the same round beat <code>peach</code> at 41 ms against 67. Where the pod sits decides more than which card is in it.</p>
     </div>
     <div class="cmds">
       <figure id="fig-time">
         <div class="fig"><svg viewBox="0 0 640 130" class="card" role="img" aria-label="Schematic of a call's time: network round trip dominates; host-to-device copy, kernel and device-to-host copy are small.">
-          <rect x="10" y="40" width="430" height="34" style="fill:var(--s0-bg);stroke:var(--s0)"/><text x="225" y="62" text-anchor="middle" class="lbl">network round trip</text>
-          <rect x="440" y="40" width="40" height="34" style="fill:var(--sheet);stroke:var(--line)"/><text x="460" y="62" text-anchor="middle" class="sm">H→D</text>
-          <rect x="480" y="40" width="110" height="34" style="fill:var(--s1-bg);stroke:var(--s1)"/><text x="535" y="62" text-anchor="middle" class="lbl">kernel</text>
-          <rect x="590" y="40" width="40" height="34" style="fill:var(--sheet);stroke:var(--line)"/><text x="610" y="62" text-anchor="middle" class="sm">D→H</text>
-          <text x="10" y="28" class="sm">one op call, schematic, not to scale</text>
-          <text x="10" y="100" class="sm">D1 replaces the widths with measured ones</text>
+          <rect x="10" y="40" width="434" height="34" style="fill:var(--s0-bg);stroke:var(--s0)"/><text x="227" y="62" text-anchor="middle" class="lbl">empty round trip · 39.1 ms</text>
+          <rect x="444" y="40" width="175" height="34" style="fill:var(--sheet);stroke:var(--line)"/><text x="531" y="62" text-anchor="middle" class="sm">payload on the link · 15.8</text>
+          <rect x="619" y="40" width="10" height="34" style="fill:var(--sig);stroke:var(--sig)"/>
+          <line x1="624" y1="80" x2="624" y2="92" stroke="currentColor" stroke-opacity=".5"/><text x="629" y="104" text-anchor="end" class="sm">inside cudad · 0.86 ms (kernel 0.65)</text>
+          <text x="10" y="28" class="sm">one filter round, S = 500, N = 1,024, RTX 4090 in Texas, to scale: 55.9 ms</text>
         </svg></div>
-        <figcaption><b>Figure 7 · Where a call's time goes.</b> Only the kernel gets faster with a bigger card.</figcaption>
+        <figcaption><b>Figure 7 · Where a call's time goes,</b> measured. Only the orange sliver gets faster with a bigger card.</figcaption>
       </figure>
       <div class="tbl"><table>
-        <thead><tr><th>S = 2,000, N = 1,024 (North Carolina)</th><th>ms</th></tr></thead>
-        <tbody><tr><td>round trip from q, one round</td><td>41</td></tr><tr><td>empty request</td><td>25</td></tr><tr><td>H→D + kernel + D→H</td><td class="pend">—</td></tr><tr><td><code>.pf.step</code> × 2,000 in q, one thread / <code>peach</code> ×4</td><td>189 / 67</td></tr></tbody></table></div>
+        <thead><tr><th>N</th><th>S = 100: GPU / q / peach</th><th>S = 500</th><th>S = 2,000</th></tr></thead>
+        <tbody><tr><td>128</td><td>41 / 2.5 / 0.6</td><td>55 / 13 / 3</td><td>71 / 50 / 12</td></tr><tr><td>256</td><td>41 / 5 / 0.9</td><td>46 / 25 / 4.5</td><td>58 / 100 / 18</td></tr><tr><td>512</td><td>41 / 10 / 1.7</td><td>47 / 50 / 8</td><td>59 / 200 / 33</td></tr><tr><td>1,024</td><td>40 / 18 / 2.8</td><td>42 / 88 / 14</td><td>59 / 350 / 56</td></tr></tbody></table></div>
+      <p class="g">ms a round, Texas. q's times are one <code>.pf.step</code> measured and multiplied by S; <code>peach</code> was measured at 2,000 and scaled down.</p>
     </div>
   </div>
 
@@ -1744,13 +1748,13 @@ q95  0.516  4431   0.797  14.6</span></pre></div>
     <div class="notes">
       <h3><span class="n">D2</span>4090 against A100</h3>
       <div class="where">Run in <span class="tag tany">POD</span>, twice</div>
-      <p>The same kernels, on a 4090 pod and then on an A100 pod, in double and in single precision (<code>make pod PREC=float</code>). The 4090 should win in float and lose in double; how much it loses is the number this lab is for. Run A1, K3 and V1 again in float to see what single precision costs in agreement with q.</p>
-      <p class="notice"><b>Record:</b> kernel time for <code>smc.tick</code> (S = 2,000, N = 1,024), <code>xva.prof</code> (10⁶ paths) and <code>path.lives</code> (10⁶ lives), four ways each.</p>
+      <p>The same kernels on a 4090 pod and then on an A100 pod, timed inside <code>cudad</code> so the network drops out: each op's kernel and copy back, best of three. Everything here is double precision; a single-precision build would mean templating every kernel and is left undone.</p>
+      <p class="notice"><b>Measured</b> (26 Dec 2026; A100-SXM4-80GB at $2.19 an hour, RTX 4090 at $0.89): the A100 is 1.5 times faster on the filter, 2.8 on the bootstrap, 3.8 on VaR and 4.5 on xVA. The order is the FP64 order: the filter is short and latency-bound, the bootstrap mixes integer work with its doubles, and xVA is nothing but double-precision exponentials. At 2.5 times the price, the A100 is the better buy for everything but the filter, and through the link from Toronto none of it shows: 0.66 s against 0.15 s inside the pod is 0.78 s against about 0.27 s at the desk.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
-        <thead><tr><th>kernel, ms</th><th>4090 double</th><th>4090 float</th><th>A100 double</th><th>A100 float</th></tr></thead>
-        <tbody><tr><td><code>smc.tick</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td><code>xva.prof</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td><code>path.lives</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr></tbody></table></div>
+        <thead><tr><th>inside cudad, ms</th><th>RTX 4090</th><th>A100</th><th>A100 faster</th></tr></thead>
+        <tbody><tr><td><code>smc.tick</code> · 2,000 × 1,024</td><td>2.14</td><td>1.39</td><td>1.5×</td></tr><tr><td><code>path.lives</code> · 10⁶ lives</td><td>430</td><td>155</td><td>2.8×</td></tr><tr><td><code>var.mc</code> · 64 × 10⁶</td><td>16.9</td><td>4.4</td><td>3.8×</td></tr><tr><td><code>xva.prof</code> · 10⁶ paths</td><td>657</td><td>148</td><td>4.5×</td></tr></tbody></table></div>
     </div>
   </div>
   <div class="lab" id="lab-d3">
