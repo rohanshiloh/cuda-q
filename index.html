@@ -338,7 +338,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
       <tr><td>IV · bootstrap</td><td>60 kB of returns, once</td><td>four numbers a life, or their quantiles</td><td>a million lives × 7,560 days</td><td><span class="chip yes">good</span></td></tr>
       <tr><td>Billion-row as-of join</td><td>tens of GB</td><td>a column per trade</td><td>one binary search per row</td><td><span class="chip no">wrong</span></td></tr>
     </tbody></table></div>
-  <p>The fair comparison is also not q on one thread. q's <code>peach</code> spreads a function over secondary threads (<code>q -s 14</code>), one per core, and the Mac this was written on reports 14 cores, so a parallel loop can run up to about that many times faster than one thread. Every part below times three things: q on one thread, q with <code>peach</code> on the Mac, and the GPU call, round trip included. <a href="#lab-d3">D3</a> collects them. Where <code>peach</code> wins, the paper says so.</p>
+  <p>The fair comparison is also not q on one thread. q's <code>peach</code> spreads a function over secondary threads (<code>q -s 4</code>): the Mac this was written on has 14 cores, but KDB-X Community Edition allows at most four secondary threads, so four is the honest baseline. Every part below times three things: q on one thread, q with <code>peach</code> on the Mac, and the GPU call, round trip included. <a href="#lab-d3">D3</a> collects them. Where <code>peach</code> wins, the paper says so.</p>
 
   <h3 id="intro-kx"><span class="n">3</span>Where KX Stops</h3>
   <p><span class="mnote"><b>What KX ships.</b> Data to and from the GPU, a restricted qSQL, sorts, as-of and window joins, <code>cov</code>, <code>cor</code>, and a <code>.gpu.tensor</code> area with arithmetic, reductions, <code>inv</code> and PCA. No solvers, no user kernels.</span>KDB-X GPU Acceleration moves columns into GPU memory and runs qSQL-style queries, joins and sorts there, from q, through the C API. It is the right tool for a multi-billion-row as-of join. It assumes the GPU is in the machine q runs on: its setup pages walk through drivers and CUDA 13.1 on a Linux host, and name no cloud provider.<sup class="fnr" id="fnr-k1"><a href="#fn-k1">2</a></sup> Its API has no way to run your own kernel, and q primitives cannot see inside its GPU objects. The four loops above need exactly what is missing: custom kernels, state that persists between calls, and a GPU somewhere else.</p>
@@ -1049,7 +1049,7 @@ int main(int argc, char **argv) {
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The wire, alone. Put a vector and get it back: it must be identical, bit for bit, for every type the client sends. Then time an op that does nothing, <code>ops</code>, a few thousand times: that is the floor under every call, the price of q staying home.</p>
       <p class="notice"><b>Record:</b> identity for float, long, int and real vectors and a float matrix; the median and 99th percentile of an empty call.</p>
-          <p class="notice"><b>Measured</b> (RTX 4090 pod, daemon and <code>test/wire</code> on the same machine, 26 Dec 2026): float, long and int vectors and a 300 × 500 matrix come back bit for bit, shape kept; <code>get</code> after <code>free</code> is an error. An empty call averaged 109 µs over 2,000 on loopback; a put and a get of 8 MB took 6.5 and 8.8 ms. From q on the Mac in Toronto, through an SSH tunnel to the pod in Iceland: <code>key .cu.op</code> lists the seven ops, and a million floats put and got back compare <code>1b</code>. An empty call took 249 ms when the client and daemon wrote each field of a message separately, and 129 ms once each request and reply went out in one write, about one network round trip. Getting 8 MB back took 0.64 s, about 100 Mbit/s; putting 8 MB up took 1.5 s, 58 s and 24.5 s in three tries, between 1 and 44 Mbit/s. The home uplink, not the GPU, sets the cost of anything sent up.</p>
+          <p class="notice"><b>Measured</b> (RTX 4090 pod, daemon and <code>test/wire</code> on the same machine, 26 Dec 2026): float, long and int vectors and a 300 × 500 matrix come back bit for bit, shape kept; <code>get</code> after <code>free</code> is an error. An empty call averaged 109 µs over 2,000 on loopback; a put and a get of 8 MB took 6.5 and 8.8 ms. From q on the Mac in Toronto, through an SSH tunnel to the pod in Iceland: <code>key .cu.op</code> lists the seven ops, and a million floats put and got back compare <code>1b</code>. An empty call took 249 ms when the client and daemon wrote each field of a message separately, and 129 ms once each request and reply went out in one write, about one network round trip. Getting 8 MB back took 0.64 s, about 100 Mbit/s; putting 8 MB up took 1.5 s, 58 s and 24.5 s in three tries, between 1 and 44 Mbit/s. The home uplink, not the GPU, sets the cost of anything sent up. A later pod in North Carolina answered an empty call in 25 ms: where the card is matters as much as what it is.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)\l cu.q
@@ -1694,8 +1694,8 @@ max each abs a-b</pre></div>
         <figcaption><b>Figure 7 · Where a call's time goes.</b> Only the kernel gets faster with a bigger card.</figcaption>
       </figure>
       <div class="tbl"><table>
-        <thead><tr><th>S = 500, N = 1,024</th><th>ms</th></tr></thead>
-        <tbody><tr><td>round trip from q</td><td class="pend">—</td></tr><tr><td>empty request</td><td class="pend">—</td></tr><tr><td>H→D + kernel + D→H</td><td class="pend">—</td></tr><tr><td><code>rt.q</code> on the Mac, same round</td><td class="pend">—</td></tr></tbody></table></div>
+        <thead><tr><th>S = 2,000, N = 1,024 (North Carolina)</th><th>ms</th></tr></thead>
+        <tbody><tr><td>round trip from q, one round</td><td>41</td></tr><tr><td>empty request</td><td>25</td></tr><tr><td>H→D + kernel + D→H</td><td class="pend">—</td></tr><tr><td><code>.pf.step</code> × 2,000 in q, one thread / <code>peach</code> ×4</td><td>189 / 67</td></tr></tbody></table></div>
     </div>
   </div>
 
@@ -1716,20 +1716,21 @@ max each abs a-b</pre></div>
     <div class="notes">
       <h3><span class="n">D3</span>Against peach on the Mac</h3>
       <div class="where">Run in <span class="tag tsh">Q</span>, started with <code>-s</code></div>
-      <p>The comparison that decides whether the connector earns its place. Start q with one secondary thread per performance core and run each task three ways at the same size: the paper's q on one thread, the same q with its outer loop under <code>peach</code>, and the GPU call with its round trip. The loops are already independent, so <code>peach</code> needs no change beyond the word: lives, paths and draws split into chunks, one chunk a thread.</p>
+      <p>The comparison that decides whether the connector earns its place. Start q with as many secondary threads as the licence allows, four on Community Edition, and run each task three ways at the same size: the paper's q on one thread, the same q with its outer loop under <code>peach</code>, and the GPU call with its round trip. The loops are already independent, so <code>peach</code> needs no change beyond the word: lives, paths and draws split into chunks, one chunk a thread.</p>
       <p class="notice"><b>Record:</b> the table, at the paper's size and at a size a desk would choose. Where <code>peach</code> wins, say so: that is the boundary of the connector's usefulness, and it is worth knowing exactly.</p>
+      <p class="notice"><b>Measured, Part I</b> (KDB-X 5.0 Community Edition on the Mac, <code>-s 4</code>; RTX 4090 pod in North Carolina; 26 Dec 2026): one round of 2,000 symbols × 1,024 particles took 189 ms in q on one thread (<code>.pf.step</code>, 2,000 times), 67 ms under <code>peach</code> on four threads, and 41 ms through the connector, of which 25 ms is the empty round trip to the pod. The GPU wins by 4.6 times over one thread and 1.6 times over <code>peach</code>, and two thirds of what it spends is the network.</p>
       <p class="warn">The filter is the hard case for <code>peach</code>: each symbol's state threads through ticks, so the parallel unit is symbols within one round, and a round of a few hundred symbols is small work to split across threads.</p>
     </div>
     <div class="cmds">
-      <div class="code"><pre><span class="c">/ q -s 14: the paper's loop, chunked across secondary threads</span>
+      <div class="code"><pre><span class="c">/ q -s 4: the paper's loop, chunked across secondary threads</span>
 q)ix:.path.sb[7;.path.n;.path.n;1000000;20]
 q)\t a:.path.lives[.path.s;ix]                       <span class="c">/ one thread</span>
-q)\t b:raze .path.lives[.path.s] peach 14 cut ix      <span class="c">/ fourteen</span>
+q)\t b:raze .path.lives[.path.s] peach 4 cut ix       <span class="c">/ four</span>
 q)\t g:.cu.call[c;`path.lives;(hx;`sb;20;7;1000000)]  <span class="c">/ the card, indices drawn there</span></pre></div>
       <div class="tbl"><table>
         <thead><tr><th>task, desk size</th><th>q, 1 thread</th><th>q, peach</th><th>GPU, round trip</th></tr></thead>
         <tbody>
-          <tr><td>I · 2,000 symbols × 1,024 particles, one round</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
+          <tr><td>I · 2,000 symbols × 1,024 particles, one round</td><td>189 ms</td><td>67 ms</td><td>41 ms</td></tr>
           <tr><td>II · 10⁶ draws, 64 factors</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
           <tr><td>III · 10⁶ paths</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
           <tr><td>IV · 10⁶ lives</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
