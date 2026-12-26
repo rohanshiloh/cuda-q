@@ -293,7 +293,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   <div class="toc-labs"><h4><a href="#part1">I · Particles in Flight</a></h4><ol><li><a href="#part1"><span class="tn">≡</span>Model and Sampler</a></li><li><a href="#lab-a1"><span class="tn">A1</span>Same Draws, Same Answer</a></li><li><a href="#lab-a2"><span class="tn">A2</span>Resampling in a Block</a></li><li><a href="#lab-a3"><span class="tn">A3</span>The Move Is Invariant</a></li><li><a href="#lab-a4"><span class="tn">A4</span>Warm MH against RM</a></li><li><a href="#lab-a5"><span class="tn">A5</span>Live, Behind the Chain</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#part2">II · Monte Carlo VaR</a></h4><ol><li><a href="#part2"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-v1"><span class="tn">V1</span>q's Normals, q's Strips</a></li><li><a href="#lab-v2"><span class="tn">V2</span>The Crossover</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#part3">III · Exposure Paths</a></h4><ol><li><a href="#part3"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-x1"><span class="tn">X1</span>The Same 2,000 Paths</a></li><li><a href="#lab-x2"><span class="tn">X2</span>A Million Paths</a></li></ol></div>
-  <div class="toc-labs"><h4><a href="#part4">IV · A Million Lives</a></h4><ol><li><a href="#part4"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-p1"><span class="tn">P1</span>The Same Lives</a></li><li><a href="#lab-p2"><span class="tn">P2</span>When the Bands Settle</a></li></ol></div>
+  <div class="toc-labs"><h4><a href="#part4">IV · A Million Lives</a></h4><ol><li><a href="#part4"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-p1"><span class="tn">P1</span>The Same Lives</a></li><li><a href="#lab-p2"><span class="tn">P2</span>When the Bands Settle</a></li><li><a href="#lab-p3"><span class="tn">P3</span>Four Bootstraps, a Million Each</a></li></ol></div>
   <div><h4><a href="#perf">Where the Time Goes</a></h4><ol><li><a href="#lab-d1"><span class="tn">D1</span>A Call, Taken Apart</a></li><li><a href="#lab-d2"><span class="tn">D2</span>4090 against A100</a></li><li><a href="#lab-d3"><span class="tn">D3</span>Against peach</a></li></ol></div>
   <div><h4><a href="#silicon">Choosing the Silicon</a></h4><ol><li><a href="#fp64"><span class="tn">·</span>Why FP64 Decides</a></li><li><a href="#fig-fp64"><span class="tn">·</span>The Cards</a></li><li><a href="#serverless"><span class="tn">·</span>Pod or Serverless</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#peachq">q on the Pod: peachq</a></h4><ol><li><a href="#fig-peachq"><span class="tn">◇</span>Design B</a></li><li><a href="#lab-q1"><span class="tn">Q1</span>Does It Run the Papers?</a></li><li><a href="#lab-q2"><span class="tn">Q2</span>Behind the Mac&#39;s Tickerplant</a></li></ol></div>
@@ -1645,10 +1645,11 @@ flip `q`gpu!(.gx.cva Q;.gx.cva G)</pre></div>
 <section class="part annot" id="part4">
   <h2>Part IV — A Million Lives</h2>
   <p class="lead"><span class="mnote"><b>The paper.</b> <a href="https://rohanshiloh.github.io/path-sequence-risk/">Monte Carlo Paths and the Risk in the Sequence of Returns</a>: a 60-day trend rule on thirty years of a two-regime market, dealt out again by four bootstraps, each life measured for drawdown, time under water, Sharpe and final wealth.</span><code>.path.lives[x;ix]</code> takes the strategy's 7,560 daily returns and a list of index lists, one per life, and measures each life: <code>.path.mdd</code>, the deepest fall from a running high; <code>.path.tuw</code>, the longest spell below one; <code>.path.sr</code>; and the product of one plus the returns. Each is a scan along one life, independent of every other life. One thread per life, the returns as a handle read by all of them.</p>
-  <p><span class="mnote"><b>Filling the card.</b> A 4090 has 16,384 cores. Part I's round used about 2,000 threads; a million lives is sixty threads a core, enough to hide every memory stall.</span>One op, <code>path.lives</code>, in two modes. Given index lists from q, it measures exactly the lives q would: that is the test. Given a seed, a count, a length and a mean block, it draws Politis–Romano stationary-bootstrap indices on the card itself from Philox and never sends them anywhere, so a million lives of 7,560 days, 30 GB of indices if they were written down, cost nothing to transport. It then sorts each measure on the card and sends back sixteen numbers: the mean, 5%, 50% and 95% of each. The other three bootstraps (IID, moving and circular blocks) are a line each in the same kernel and are not yet built.</p>
+  <p><span class="mnote"><b>Filling the card.</b> A 4090 has 16,384 cores. Part I's round used about 2,000 threads; a million lives is sixty threads a core, enough to hide every memory stall.</span>One op, <code>path.lives</code>, in two modes. Given index lists from q, it measures exactly the lives q would: that is the test. Given a seed, a count, a length, a block and a kind, it draws the indices on the card itself from Philox, by any of the paper's four bootstraps (stationary, IID, moving blocks, circular blocks), and never sends them anywhere, so a million lives of 7,560 days, 30 GB of indices if they were written down, cost nothing to transport. It then sorts each measure on the card and sends back sixteen numbers: the mean, 5%, 50% and 95% of each. The four bootstraps differ by one line each in the same kernel.</p>
   <div class="code"><pre><span class="c">/ gp.q — Part IV as q sees it</span>
 .gp.lives:{[c;x;ix] `md`du`sh`fw!.cu.call[c;`path.lives;(x;"i"$raze ix;"j"$count first ix)]}
-.gp.sb:{[c;x;seed;R;L;b] ([] stat:`mean`q05`q50`q95),'flip `md`du`sh`fw!.cu.call[c;`path.lives;(x;"j"$seed;"j"$R;"j"$L;"f"$b)]}</pre></div>
+.gp.sb:{[c;x;seed;R;L;b] ([] stat:`mean`q05`q50`q95),'flip `md`du`sh`fw!.cu.call[c;`path.lives;(x;"j"$seed;"j"$R;"j"$L;"f"$b)]}
+.gp.bs:{[c;x;kind;seed;R;L;b] ([] stat:`mean`q05`q50`q95),'flip `md`du`sh`fw!.cu.call[c;`path.lives;(x;"j"$seed;"j"$R;"j"$L;"f"$b;"j"$`sb`iid`mbb`cbb?kind)]}</pre></div>
 
   <div class="lab" id="lab-p1">
     <div class="notes">
@@ -1690,6 +1691,20 @@ q95  0.516  4431   0.797  14.6</span></pre></div>
       <div class="tbl"><table>
         <thead><tr><th>lives</th><th>median MDD</th><th>95% MDD</th><th>ms</th></tr></thead>
         <tbody><tr><td>2,000 in q, one thread</td><td>0.333</td><td>0.520</td><td>233</td></tr><tr><td>2,000 in q, <code>peach</code> ×4</td><td>0.333</td><td>0.520</td><td>69</td></tr><tr><td>2,000 on the card</td><td>—</td><td>—</td><td>40</td></tr><tr><td>100,000 on the card</td><td>—</td><td>—</td><td>86</td></tr><tr><td>1,000,000 on the card</td><td>0.337</td><td>0.516</td><td>472</td></tr></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="lab" id="lab-p3">
+    <div class="notes">
+      <h3><span class="n">P3</span>Four Bootstraps, a Million Each</h3>
+      <div class="where">Run in <span class="tag tsh">Q</span></div>
+      <p>The paper's argument is that the bootstrap matters: IID dealing breaks the trend rule's runs and understates drawdown, and the three block bootstraps keep them. Each of the four on 2,000 lives in q, with the paper's seeds and blocks of 21, and on a million on the card. The bands must agree to sampling error, and the ranking of the four must be the paper's.</p>
+      <p class="notice"><b>Record:</b> median and 95% drawdown, median time under water, 5% and 95% Sharpe for each bootstrap, both ways; ms on the card.</p>
+    </div>
+    <div class="cmds">
+      <div class="tbl"><table>
+        <thead><tr><th>bootstrap</th><th>median MDD q / GPU</th><th>95% MDD q / GPU</th><th>GPU ms</th></tr></thead>
+        <tbody><tr><td>IID</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>moving blocks</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>circular blocks</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>stationary</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr></tbody></table></div>
     </div>
   </div>
 </section>

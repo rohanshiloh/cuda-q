@@ -7,8 +7,9 @@
 //
 //   path.lives x ix L               x the returns (or a handle); ix the lives' indices, R lists of L, flat
 //                                   -> md du sh fw, one of each per life: Lab P1, exact against q
-//   path.lives x seed R L b         the indices drawn on the card: Politis–Romano stationary bootstrap,
-//                                   mean block b; nothing but x goes up
+//   path.lives x seed R L b [kind]  the indices drawn on the card; nothing but x goes up. kind, as path.q has them:
+//                                   0 stationary (Politis–Romano, mean block b; the default), 1 IID (Efron),
+//                                   2 moving blocks (Kunsch, fixed b, no wrap), 3 circular blocks (fixed b, wrapping)
 //                                   -> for each of md du sh fw: mean, 5%, 50%, 95% (12 numbers): Lab P2
 #include "../cudad.h"
 #include <curand_kernel.h>
@@ -38,22 +39,27 @@ __global__ void lives_ix(const double* x, const int* ix, long long R, long long 
   finish(a, out, (size_t)R, (size_t)k);
 }
 
-__global__ void lives_sb(const double* x, long long n, unsigned long long seed, long long R, long long L, double b, double* out) {
+// a uniform day in [0, m): curand_uniform_double is in (0, 1], so the top end folds back
+__device__ inline long long day(curandStatePhilox4_32_10_t* r, long long m) { return (long long)(curand_uniform_double(r) * m) % m; }
+__global__ void lives_bs(const double* x, long long n, unsigned long long seed, long long R, long long L, double b, int kind, double* out) {
   long long k = (long long)blockIdx.x * blockDim.x + threadIdx.x; if (k >= R) return;
   curandStatePhilox4_32_10_t r; curand_init(seed, (unsigned long long)k, 0, &r);
-  Life a; double pj = 1.0 / b;
-  long long j = (long long)(curand_uniform_double(&r) * n) % n;   // a random first day
+  Life a; double pj = 1.0 / b; long long B = (long long)b, j = 0;
   for (long long d = 0; d < L; d++) {
+    switch (kind) {
+      case 0: j = (d == 0 || curand_uniform_double(&r) < pj) ? day(&r, n) : (j + 1) % n; break;   // .path.sb: new block w.p. 1/b
+      case 1: j = day(&r, n); break;                                                             // .path.iid: any day
+      case 2: j = (d % B == 0) ? day(&r, n - B + 1) : j + 1; break;                              // .path.mbb: blocks of b inside the history
+      default: j = (d % B == 0) ? day(&r, n) : (j + 1) % n; break;                               // .path.cbb: blocks of b, wrapping
+    }
     step(a, x[j], d);
-    if (curand_uniform_double(&r) < pj) j = (long long)(curand_uniform_double(&r) * n) % n;   // a new block
-    else j = (j + 1) % n;                                                                    // the next day
   }
   finish(a, out, (size_t)R, (size_t)k);
 }
 }  // namespace
 
 void path_lives(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
-  need(in.size() == 3 || in.size() == 5, "path.lives takes x;ix;L or x;seed;R;L;b");
+  need(in.size() == 3 || in.size() == 5 || in.size() == 6, "path.lives takes x;ix;L or x;seed;R;L;b[;kind]");
   const Arg& X = in[0]; need(X.t == T_F && X.rank == 1 && X.count() > 1, "path.lives: x must be a float vector or its handle");
   long long n = (long long)X.count();
   if (in.size() == 3) {
@@ -71,9 +77,12 @@ void path_lives(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
   for (int i = 1; i < 5; i++) need(in[i].rank == 0, "path.lives: seed, R, L, b are atoms");
   long long seed = in[1].v.j, R = in[2].v.j, L = in[3].v.j;
   double b = (in[4].t == -T_F || in[4].t == T_F) ? in[4].v.f : (double)in[4].v.j;
+  int kind = in.size() == 6 ? (int)in[5].v.j : 0;
+  need(in.size() == 5 || (in[5].rank == 0 && kind >= 0 && kind <= 3), "path.lives: kind is 0 sb, 1 iid, 2 mbb, 3 cbb");
   need(R > 0 && R <= 100000000 && L > 1 && b >= 1, "path.lives: 0 < R <= 1e8, L > 1, b >= 1");
+  need(kind < 2 || (b == floor(b) && b <= n), "path.lives: block bootstraps need a whole b, at most count x");
   double* d; CK(cudaMalloc(&d, (size_t)4 * R * 8));
-  lives_sb<<<(unsigned)((R + 255) / 256), 256, 0, cx.stream>>>(X.F(), n, (unsigned long long)seed, R, L, b, d);
+  lives_bs<<<(unsigned)((R + 255) / 256), 256, 0, cx.stream>>>(X.F(), n, (unsigned long long)seed, R, L, b, kind, d);
   CK(cudaGetLastError());
   // summarise on the card: sort each measure, read the mean and three quantiles (nearest rank, as .path.pct)
   std::vector<double> s(16);
