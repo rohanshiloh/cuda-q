@@ -350,7 +350,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
 
   <div id="status" class="shard-note">
     <div class="note-title">What Is Measured, and What Is Not</div>
-    <p>Nothing yet. This is the design, written before the pod is started. The code below is a sketch, sized to be read and first compiled on the pod. Every table that will hold a timing has its cells marked <span class="pend">—</span>, and every lab says what to record. When the labs run, the numbers replace the dashes and this note goes.</p>
+    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. peachq's first checks (Q1) are measured too. Everything else is still the design. The connector's source below is the code that ran; the task kernels (Parts I–IV) are still sketches. Every table that will hold a timing has its cells marked <span class="pend">—</span>, and every lab says what to record. When the labs run, the numbers replace the dashes and this note goes.</p>
   </div>
 
   <div class="fns"><ol>
@@ -369,7 +369,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
     <tbody>
       <tr><td>Op</td><td>a named kernel the daemon can run</td><td><code>`normals</code>, <code>`chol</code>, …</td><td><a href="#ov-ops">op table</a></td><td>hard-coding op numbers in q</td></tr>
       <tr><td>Op table</td><td>the daemon's list of ops, sent to q on connect</td><td><code>.cu.ops</code></td><td><code>cudad.cu</code></td><td>a client and daemon built from different tables</td></tr>
-      <tr><td>Handle</td><td>a buffer in GPU memory, named by an integer, alive until freed</td><td><code>`id`n`t!…</code></td><td><a href="#ov-handles">handles</a></td><td>never freeing one</td></tr>
+      <tr><td>Handle</td><td>a buffer in GPU memory, named by an integer, alive until freed</td><td><code>(`cuh;id;n;t)</code></td><td><a href="#ov-handles">handles</a></td><td>never freeing one</td></tr>
       <tr><td>Arg</td><td>one input to an op: a q vector, a matrix, an atom or a handle</td><td>—</td><td><a href="#ov-wire">the wire</a></td><td>a general list where a typed vector was meant</td></tr>
 <tr><td>Particle</td><td>one guess at today's log-variance, with a weight</td><td>\(x^{(i)}_t\), \(w^{(i)}_t\)</td><td>a double in <code>X</code></td><td>reading a particle as a sample before resampling</td></tr>
       <tr><td>Cloud</td><td>the N particles of one symbol</td><td>\(\{x^{(i)}_t\}_{i=1}^N\)</td><td>one slot</td><td>mixing two symbols' clouds in one resample</td></tr>
@@ -438,7 +438,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   <p><span class="mnote"><b>Names, not numbers.</b> q asks for the table once, on connect, and builds a dictionary from name to index. A daemon with more ops than the client knows about is fine; a call to an op the daemon lacks fails with the op's name.</span>The daemon holds an array of ops, each a name and a C function that takes a list of arguments and returns a list of results. Op 0 is <code>ops</code>, which returns the names of all the others, so q never hard-codes a number: <code>.cu.call[c;`chol;args]</code> looks the name up. The connector's own ops are <code>put</code>, <code>get</code>, <code>free</code> and the building blocks <code>normals</code>, <code>mmu</code> and <code>chol</code>. Each task adds its own, prefixed with its namespace: <code>smc.tick</code>, <code>xva.paths</code>, <code>path.lives</code>. Adding a task is a new file in <code>daemon/ops/</code>, one line in the table, and one line in <code>cu.q</code> (<a href="#src-add">Adding an Op</a>).</p>
 
   <h3 id="ov-handles"><span class="n">2</span>Handles: State on the Card</h3>
-  <p><span class="mnote"><b>Why handles.</b> Thirty years of daily returns is 60 kB, sent once. A million bootstrap lives over it read it a million times. Without a handle, every call would send it again.</span>An argument can be a q value, which is copied to the GPU for the call and freed after, or a <b>handle</b>, which names a buffer that is already there. <code>.cu.put</code> copies a vector or matrix to the card and returns its handle; <code>.cu.get</code> copies it back; <code>.cu.free</code> releases it. An op can also return a handle instead of data, so a chain of ops keeps its intermediate results on the card: Cholesky factors from <code>chol</code> go straight into <code>mmu</code> without crossing the tunnel. In q a handle is a small dictionary, <code>`id`n`t!(7;751;9h)</code>, so it prints as what it is and the client can tell it from data.</p>
+  <p><span class="mnote"><b>Why handles.</b> Thirty years of daily returns is 60 kB, sent once. A million bootstrap lives over it read it a million times. Without a handle, every call would send it again.</span>An argument can be a q value, which is copied to the GPU for the call and freed after, or a <b>handle</b>, which names a buffer that is already there. <code>.cu.put</code> copies a vector or matrix to the card and returns its handle; <code>.cu.get</code> copies it back; <code>.cu.free</code> releases it. An op can also return a handle instead of data, so a chain of ops keeps its intermediate results on the card: Cholesky factors from <code>chol</code> go straight into <code>mmu</code> without crossing the tunnel. In q a handle is a short general list, <code>(`cuh;7;751;9h)</code>: a tag, the id, the element count and the type. It prints as what it is, the client can tell it from data, and unlike a dictionary it survives <code>enlist</code> unchanged.</p>
   <figure id="fig-ops">
     <div class="fig"><svg viewBox="0 0 1000 200" class="strip" role="img" aria-label="A chain of calls: put returns a handle; chol reads it and returns a handle; mmu reads that and q's normals and returns a vector; only the last result crosses back.">
       <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
@@ -485,109 +485,545 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
     </tbody></table></div>
 
   <div class="srcfiles">
-  <details class="srcfile" id="src-cuq"><summary><span class="fn">cu.q</span><span class="role">the q side</span><span class="lc">sketch</span></summary><div class="body">
+  <details class="srcfile" id="src-cuq"><summary><span class="fn">cu.q</span><span class="role">the q side</span><span class="lc">20 lines</span></summary><div class="body">
     <p class="desc">One <code>2:</code> import does all the work: <code>cu_call</code>. Everything else is a name for it.</p>
-    <div class="code"><pre><span class="c">/ cu.q — q's side of the connector. Loads c/cu.so, a network client; never CUDA.</span>
+    <div class="code"><pre>/ cu.q — q's side of the connector. Loads c/cu.so, a network client; never CUDA.
+/ Works in KDB-X and in peachq. A handle is the list (`cuh;id;count;type): a buffer on the card.
 .cu.lib:`:c/cu
-.cu.open0:.cu.lib 2:(`cu_open;2)                    <span class="c">/ host;port -&gt; socket</span>
+.cu.open0:.cu.lib 2:(`cu_open;2)                    / host;port -&gt; socket
 .cu.close:.cu.lib 2:(`cu_close;1)
-.cu.call0:.cu.lib 2:(`cu_call;3)                    <span class="c">/ c;op index;args -&gt; list of results</span>
+.cu.call0:.cu.lib 2:(`cu_call;3)                    / c;op index;args -&gt; list of results
 
-<span class="c">/ connect, then learn the daemon's ops: op 0 lists them</span>
+/ connect, then learn the daemon's ops by name: op 0 lists them
 .cu.open:{[h;p] c:.cu.open0[h;p]; .cu.op:{x!til count x} first .cu.call0[c;0;()]; c}
-.cu.call:{[c;op;a] if[not op in key .cu.op; '"cu: no op ",string op]; .cu.call0[c;.cu.op op;(),a]}
+.cu.call:{[c;op;a] if[not op in key .cu.op; '"cu: no op ",string op]; .cu.call0[c;.cu.op op;a]}
 
-<span class="c">/ handles: a buffer on the card is `id`n`t!(id;count;type)</span>
 .cu.put :{[c;x] first .cu.call[c;`put;enlist x]}
 .cu.get :{[c;h] first .cu.call[c;`get;enlist h]}
 .cu.free:{[c;h] .cu.call[c;`free;enlist h];}
 
-<span class="c">/ the building blocks</span>
-.cu.normals:{[c;seed;n] first .cu.call[c;`normals;("j"$seed;"j"$n)]}
-.cu.mmu    :{[c;A;B] first .cu.call[c;`mmu;(A;B)]}                 <span class="c">/ A or B may be handles</span>
-.cu.chol   :{[c;S] first .cu.call[c;`chol;enlist S]}                <span class="c">/ a stack of k×k, or its handle</span></pre></div>
+/ the building blocks
+.cu.normals:{[c;seed;n] first .cu.call[c;`normals;"j"$(seed;n)]}
+.cu.mmu    :{[c;A;B] first .cu.call[c;`mmu;(A;B)]}                       / A or B may be handles
+/ S: a list of k×k matrices (or a flat handle and k); returns the lower factors, same shape
+.cu.chol   :{[c;S] k:count first S; L:first .cu.call[c;`chol;(raze raze S;"j"$k)]; k cut/: (k*k) cut L}</pre></div>
   </div></details>
 
-  <details class="srcfile" id="src-c"><summary><span class="fn">c/cu.c</span><span class="role">the client that q loads</span><span class="lc">sketch</span></summary><div class="body">
-    <p class="desc">Writes each argument as (type, shape, bytes) and reads results back the same way into fresh K objects. A dictionary whose first key is <code>`id</code> is a handle. Builds with Apple clang against <code>k.h</code>.</p>
-    <div class="code"><pre data-lang="c"><span class="c">/* c/cu.c — K objects in and out of a socket. No CUDA here: it builds on a Mac. */</span>
+  <details class="srcfile" id="src-c"><summary><span class="fn">c/cu.c</span><span class="role">the client that q loads</span><span class="lc">125 lines</span></summary><div class="body">
+    <p class="desc">Writes each argument as (type, shape, bytes) and reads results back the same way into fresh K objects. A general list starting <code>`cuh</code> is a handle. Every argument is checked before the first byte is sent. Builds with Apple clang against <code>k.h</code>.</p>
+    <div class="code"><pre data-lang="c">/* c/cu.c — the client q loads with 2:. K objects in and out of a socket; no CUDA here, so it
+   builds on a Mac (Apple clang) or Linux (gcc) against KX's k.h, and loads in KDB-X or peachq.
+
+   Wire, both directions, little-endian:
+     request  u32 op, u32 nargs, then nargs × (desc, bytes)
+     reply    i32 status, u32 n; status 0: n × (desc, bytes); status ≠ 0: n bytes of message
+     desc     i8 t (q type), i8 handle, i8 rank (0 atom, 1 vector, 2 matrix), i8 pad, u32 r, u32 c
+              handle: r = id, c = element count, no bytes follow
+              rank 0: 8 bytes · rank 1: r × size(t) · rank 2: r × c × size(t), rows in order
+              t = 11 (symbols, replies only): c bytes of NUL-terminated names
+   A handle in q is the general list (`cuh;id;count;type). */
 #include "k.h"
 #include &lt;netdb.h&gt;
+#include &lt;netinet/in.h&gt;
 #include &lt;netinet/tcp.h&gt;
 #include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
 #include &lt;string.h&gt;
+#include &lt;sys/socket.h&gt;
 #include &lt;unistd.h&gt;
 
-typedef struct { int8_t t, handle, rank, pad; uint32_t r, c; } desc_t;   <span class="c">/* q type, flag, 0/1/2, shape */</span>
+typedef struct { int8_t t, handle, rank, pad; uint32_t r, c; } desc_t;
 
 static int wr(int f, const void *b, size_t n) { const char *p = b;
-  while (n) { ssize_t k = write(f, p, n); if (k &lt;= 0) return -1; p += k; n -= k; } return 0; }
+  while (n) { ssize_t k = write(f, p, n); if (k &lt;= 0) return -1; p += k; n -= (size_t)k; } return 0; }
 static int rd(int f, void *b, size_t n) { char *p = b;
-  while (n) { ssize_t k = read(f, p, n);  if (k &lt;= 0) return -1; p += k; n -= k; } return 0; }
+  while (n) { ssize_t k = read(f, p, n); if (k &lt;= 0) return -1; p += k; n -= (size_t)k; } return 0; }
 static size_t sz(int t) { switch (t) { case KF: case KJ: return 8; case KI: case KE: return 4; default: return 0; } }
 
-static int put1(int f, K x) {                       <span class="c">/* one argument */</span>
-  desc_t d = {0};
-  if (x-&gt;t == 99 &amp;&amp; kK(x)[0]-&gt;t == KS &amp;&amp; !strcmp(kS(kK(x)[0])[0], "id")) {   <span class="c">/* a handle */</span>
-    d.handle = 1; d.r = (uint32_t)kJ(kK(x)[1])[0]; return wr(f, &amp;d, sizeof d); }
-  if (x-&gt;t &lt; 0) { d.t = x-&gt;t; d.rank = 0;          <span class="c">/* an atom: long or float */</span>
-    return wr(f, &amp;d, sizeof d) || wr(f, x-&gt;t == -KJ ? (void*)&amp;x-&gt;j : (void*)&amp;x-&gt;f, 8); }
-  if (sz(x-&gt;t)) { d.t = x-&gt;t; d.rank = 1; d.r = x-&gt;n;   <span class="c">/* a typed vector */</span>
-    return wr(f, &amp;d, sizeof d) || wr(f, kG(x), x-&gt;n * sz(x-&gt;t)); }
-  if (x-&gt;t == 0 &amp;&amp; x-&gt;n &amp;&amp; kK(x)[0]-&gt;t == KF) {    <span class="c">/* a matrix: rows of floats, sent row by row */</span>
-    J c = kK(x)[0]-&gt;n; d.t = KF; d.rank = 2; d.r = x-&gt;n; d.c = c;
+static int ishandle(K x) {
+  return x-&gt;t == 0 &amp;&amp; x-&gt;n == 4 &amp;&amp; kK(x)[0]-&gt;t == -KS &amp;&amp; !strcmp(kK(x)[0]-&gt;s, "cuh");
+}
+
+/* one argument out: 0 ok, -1 socket error, -2 type the wire does not carry */
+static int put1(int f, K x) {
+  desc_t d; memset(&amp;d, 0, sizeof d);
+  if (ishandle(x)) { d.handle = 1; d.t = (int8_t)kK(x)[3]-&gt;h; d.r = (uint32_t)kK(x)[1]-&gt;j; d.c = (uint32_t)kK(x)[2]-&gt;j;
+    return wr(f, &amp;d, sizeof d); }
+  if (x-&gt;t == -KJ || x-&gt;t == -KF) { d.t = x-&gt;t; d.rank = 0;
+    return (wr(f, &amp;d, sizeof d) || wr(f, x-&gt;t == -KJ ? (void *)&amp;x-&gt;j : (void *)&amp;x-&gt;f, 8)) ? -1 : 0; }
+  if (x-&gt;t == -KI) { J j = x-&gt;i; d.t = -KJ; return (wr(f, &amp;d, sizeof d) || wr(f, &amp;j, 8)) ? -1 : 0; }
+  if (sz(x-&gt;t)) { d.t = x-&gt;t; d.rank = 1; d.r = (uint32_t)x-&gt;n;
+    return (wr(f, &amp;d, sizeof d) || wr(f, kG(x), (size_t)x-&gt;n * sz(x-&gt;t))) ? -1 : 0; }
+  if (x-&gt;t == 0 &amp;&amp; x-&gt;n &amp;&amp; sz(kK(x)[0]-&gt;t)) {                 /* a matrix: rows of one type, equal length */
+    int t = kK(x)[0]-&gt;t; J c = kK(x)[0]-&gt;n;
+    for (J i = 0; i &lt; x-&gt;n; i++) if (kK(x)[i]-&gt;t != t || kK(x)[i]-&gt;n != c) return -2;
+    d.t = (int8_t)t; d.rank = 2; d.r = (uint32_t)x-&gt;n; d.c = (uint32_t)c;
     if (wr(f, &amp;d, sizeof d)) return -1;
-    for (J i = 0; i &lt; x-&gt;n; i++) { K row = kK(x)[i]; if (row-&gt;t != KF || row-&gt;n != c) return -2;
-      if (wr(f, kF(row), c * 8)) return -1; }
+    for (J i = 0; i &lt; x-&gt;n; i++) if (wr(f, kG(kK(x)[i]), (size_t)c * sz(t))) return -1;
     return 0; }
   return -2;
 }
 
-K cu_call(K c, K op, K args) {
-  if (args-&gt;t != 0 &amp;&amp; args-&gt;n) return krr("cu: args must be a general list");
-  uint32_t h[2] = { (uint32_t)op-&gt;j, (uint32_t)args-&gt;n }; int f = c-&gt;i;
-  if (wr(f, h, sizeof h)) return orr("cu: send");
-  for (J i = 0; i &lt; args-&gt;n; i++) { int e = put1(f, kK(args)[i]); if (e == -2) return krr("cu: arg type"); if (e) return orr("cu: send"); }
-  int32_t st; uint32_t nr;
-  if (rd(f, &amp;st, 4) || rd(f, &amp;nr, 4)) return orr("cu: recv");
-  if (st) { static char m[256]; uint32_t n = nr &lt; 255 ? nr : 255; rd(f, m, n); m[n] = 0; return krr(m); }
-  K r = ktn(0, 0);
-  for (uint32_t i = 0; i &lt; nr; i++) { K x = get1(f); if (!x) { r0(r); return orr("cu: recv"); } jk(&amp;r, x); }
-  return r;
+/* one result in, or 0 on a socket error */
+static K get1(int f) {
+  desc_t d; if (rd(f, &amp;d, sizeof d)) return 0;
+  if (d.handle) {
+    K h = ktn(0, 4); kK(h)[0] = ks("cuh"); kK(h)[1] = kj(d.r); kK(h)[2] = kj(d.c); kK(h)[3] = kh(d.t);
+    return h; }
+  if (d.t == KS) {                                            /* names, NUL-terminated, c bytes in all */
+    char buf[65536]; if (d.c &gt; sizeof buf || rd(f, buf, d.c)) return 0;
+    K s = ktn(KS, d.r); char *p = buf;
+    for (uint32_t i = 0; i &lt; d.r; i++) { kS(s)[i] = ss(p); p += strlen(p) + 1; }
+    return s; }
+  if (d.rank == 0) { J v; if (rd(f, &amp;v, 8)) return 0;
+    if (d.t == -KF) { F g; memcpy(&amp;g, &amp;v, 8); return kf(g); } return kj(v); }
+  if (d.rank == 1) { K x = ktn(d.t, d.r); if (d.r &amp;&amp; rd(f, kG(x), (size_t)d.r * sz(d.t))) { r0(x); return 0; } return x; }
+  K m = ktn(0, d.r);
+  for (uint32_t i = 0; i &lt; d.r; i++) kK(m)[i] = ktn(d.t, d.c);
+  for (uint32_t i = 0; i &lt; d.r; i++) if (d.c &amp;&amp; rd(f, kG(kK(m)[i]), (size_t)d.c * sz(d.t))) { r0(m); return 0; }
+  return m;
 }
-<span class="c">/* get1 mirrors put1: a descriptor, then a vector, matrix, atom or handle dictionary.
-   cu_open sets TCP_NODELAY: requests are small and must not wait to be merged. */</span></pre></div>
+
+/* can put1 send it? checked for every argument before the first byte goes, so a bad type never leaves
+   the socket half-way through a request */
+static int ok1(K x) {
+  if (ishandle(x) || x-&gt;t == -KJ || x-&gt;t == -KF || x-&gt;t == -KI || sz(x-&gt;t)) return 1;
+  if (x-&gt;t == 0 &amp;&amp; x-&gt;n &amp;&amp; sz(kK(x)[0]-&gt;t)) { int t = kK(x)[0]-&gt;t; J c = kK(x)[0]-&gt;n;
+    for (J i = 0; i &lt; x-&gt;n; i++) if (kK(x)[i]-&gt;t != t || kK(x)[i]-&gt;n != c) return 0;
+    return 1; }
+  return 0;
+}
+
+K cu_open(K host, K port) {
+  if (host-&gt;t != -KS || (port-&gt;t != -KJ &amp;&amp; port-&gt;t != -KI)) return krr("type");
+  char ps[24]; snprintf(ps, sizeof ps, "%lld", port-&gt;t == -KJ ? (long long)port-&gt;j : (long long)port-&gt;i);
+  struct addrinfo h, *a; memset(&amp;h, 0, sizeof h); h.ai_family = AF_UNSPEC; h.ai_socktype = SOCK_STREAM;
+  if (getaddrinfo(host-&gt;s, ps, &amp;h, &amp;a)) return krr("cu: resolve");
+  int f = socket(a-&gt;ai_family, a-&gt;ai_socktype, a-&gt;ai_protocol);
+  if (f &lt; 0 || connect(f, a-&gt;ai_addr, a-&gt;ai_addrlen)) { freeaddrinfo(a); if (f &gt;= 0) close(f); return krr("cu: connect"); }
+  freeaddrinfo(a);
+  int one = 1; setsockopt(f, IPPROTO_TCP, TCP_NODELAY, &amp;one, sizeof one);   /* small writes, no waiting */
+  return ki(f);
+}
+
+K cu_close(K c) { if (c-&gt;t != -KI) return krr("type"); close(c-&gt;i); return (K)0; }
+
+K cu_call(K c, K op, K args) {
+  if (c-&gt;t != -KI || (op-&gt;t != -KJ &amp;&amp; op-&gt;t != -KI)) return krr("type");
+  int f = c-&gt;i;
+  uint32_t nargs = args-&gt;t == 0 ? (uint32_t)args-&gt;n : args-&gt;t &gt; 0 ? (uint32_t)args-&gt;n : 1;
+  if (args-&gt;t == 0) for (uint32_t i = 0; i &lt; nargs; i++) if (!ok1(kK(args)[i])) return krr("cu: arg type");
+  if (args-&gt;t &gt; 0 &amp;&amp; args-&gt;t != KJ &amp;&amp; args-&gt;t != KF &amp;&amp; args-&gt;t != KI) return krr("cu: arg type");
+  if (args-&gt;t &lt; 0 &amp;&amp; !ok1(args)) return krr("cu: arg type");
+  uint32_t h[2] = { (uint32_t)(op-&gt;t == -KJ ? op-&gt;j : op-&gt;i), nargs };
+  if (wr(f, h, sizeof h)) return orr("cu: send");
+  for (uint32_t i = 0; i &lt; nargs; i++) {
+    K x; int own = 0;
+    if (args-&gt;t == 0) x = kK(args)[i];
+    else if (args-&gt;t == KJ) { x = kj(kJ(args)[i]); own = 1; }        /* a simple list: each item an atom */
+    else if (args-&gt;t == KF) { x = kf(kF(args)[i]); own = 1; }
+    else if (args-&gt;t == KI) { x = kj(kI(args)[i]); own = 1; }
+    else x = args;
+    int e = put1(f, x); if (own) r0(x);
+    if (e) return orr("cu: send");
+  }
+  int32_t st; uint32_t n;
+  if (rd(f, &amp;st, 4) || rd(f, &amp;n, 4)) return orr("cu: recv");
+  if (st) { static char m[512]; uint32_t k = n &lt; 511 ? n : 511; if (rd(f, m, k)) return orr("cu: recv");
+    for (uint32_t j = k; j &lt; n; j++) { char z; if (rd(f, &amp;z, 1)) break; }
+    m[k] = 0; return krr(m); }
+  K r = ktn(0, 0);
+  for (uint32_t i = 0; i &lt; n; i++) { K x = get1(f); if (!x) { r0(r); return orr("cu: recv"); } jk(&amp;r, x); }
+  return r;
+}</pre></div>
   </div></details>
 
-  <details class="srcfile" id="src-d"><summary><span class="fn">daemon/cudad.cu</span><span class="role">the server and its tables</span><span class="lc">sketch</span></summary><div class="body">
+  <details class="srcfile" id="src-d"><summary><span class="fn">daemon/cudad.cu</span><span class="role">the server and its tables</span><span class="lc">106 lines</span></summary><div class="body">
     <p class="desc">One connection at a time, one CUDA stream. Reads a request into pinned host buffers, resolves handles, calls the op, writes the results. Every op has the same signature.</p>
-    <div class="code"><pre data-lang="cuda"><span class="c">// daemon/cudad.cu — the server: an op table and a handle table, and nothing about markets.</span>
+    <div class="code"><pre data-lang="cuda">// daemon/cudad.cu — the server: an op table and a handle table, and nothing about markets.
+// usage: cudad [host] [port]       defaults 127.0.0.1 7070; one connection at a time, in order.
 #include "cudad.h"
+#include &lt;arpa/inet.h&gt;
+#include &lt;cstdio&gt;
+#include &lt;netinet/in.h&gt;
+#include &lt;netinet/tcp.h&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;unistd.h&gt;
 
-struct Arg { int8_t t, rank; uint32_t r, c; void* dev; bool owned; };   <span class="c">// on the card, always</span>
-typedef int (*op_fn)(Ctx&amp;, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Arg&gt;&amp; out);
-struct Op { const char* name; op_fn f; };
+static void op_ops(Ctx&amp;, std::vector&lt;Arg&gt;&amp;, std::vector&lt;Res&gt;&amp;);
 
 static Op OPS[] = {
-  {"ops", op_ops}, {"put", op_put}, {"get", op_get}, {"free", op_free},     <span class="c">// the connector</span>
-  {"normals", op_normals}, {"mmu", op_mmu}, {"chol", op_chol},              <span class="c">// the building blocks</span>
-  {"smc.init", smc_init}, {"smc.par", smc_par}, {"smc.tick", smc_tick}, {"smc.cloud", smc_cloud},   <span class="c">// I</span>
-  {"xva.paths", xva_paths}, {"xva.expo", xva_expo},                         <span class="c">// III</span>
-  {"path.lives", path_lives},                                               <span class="c">// IV</span>
+  {"ops", op_ops}, {"put", op_put}, {"get", op_get}, {"free", op_free},        // the connector
+  {"normals", op_normals}, {"mmu", op_mmu}, {"chol", op_chol},                 // the building blocks
 };
-static std::unordered_map&lt;uint32_t, Arg&gt; HANDLES;                           <span class="c">// id -&gt; buffer, until freed</span>
+static const size_t NOPS = sizeof OPS / sizeof OPS[0];
 
-static int serve(Ctx&amp; cx, int fd) {
+static int wr(int f, const void* b, size_t n) { const char* p = (const char*)b;
+  while (n) { ssize_t k = write(f, p, n); if (k &lt;= 0) return -1; p += k; n -= (size_t)k; } return 0; }
+static int rd(int f, void* b, size_t n) { char* p = (char*)b;
+  while (n) { ssize_t k = read(f, p, n); if (k &lt;= 0) return -1; p += k; n -= (size_t)k; } return 0; }
+
+static void op_ops(Ctx&amp;, std::vector&lt;Arg&gt;&amp;, std::vector&lt;Res&gt;&amp; out) {
+  Res r; r.t = T_S; r.rank = 1; r.r = (uint32_t)NOPS;
+  for (size_t i = 0; i &lt; NOPS; i++) { const char* n = OPS[i].name; r.host.insert(r.host.end(), n, n + strlen(n) + 1); }
+  r.c = (uint32_t)r.host.size(); out.push_back(std::move(r));
+}
+
+Res res_dev(int8_t t, int8_t rank, uint32_t r, uint32_t c, const void* dev, cudaStream_t s) {
+  Res x; x.t = t; x.rank = rank; x.r = r; x.c = c;
+  size_t n = (rank == 1 ? r : (size_t)r * c) * tsize(t); x.host.resize(n);
+  if (n) { CK(cudaMemcpyAsync(x.host.data(), dev, n, cudaMemcpyDeviceToHost, s)); CK(cudaStreamSynchronize(s)); }
+  return x;
+}
+Res res_atom_j(long long j) { Res x; x.t = -T_J; x.rank = 0; x.host.resize(8); memcpy(x.host.data(), &amp;j, 8); return x; }
+
+// one argument in: atoms stay on the host, arrays go to the card, handles are looked up
+static void read_arg(Ctx&amp; cx, int fd, std::vector&lt;Arg&gt;&amp; in) {
+  Desc d; if (rd(fd, &amp;d, sizeof d)) throw std::runtime_error("eof");
+  Arg a; a.t = d.t; a.rank = d.rank; a.r = d.r; a.c = d.c;
+  if (d.handle) {
+    auto it = cx.handles.find(d.r); if (it == cx.handles.end()) { in.push_back(a); throw OpError("no such handle"); }
+    a = it-&gt;second; a.owned = false; a.handle = true; in.push_back(a); return; }
+  if (d.rank == 0) { if (rd(fd, &amp;a.v, 8)) throw std::runtime_error("eof"); in.push_back(a); return; }
+  size_t n = a.bytes(); std::vector&lt;char&gt; buf(n);
+  if (n &amp;&amp; rd(fd, buf.data(), n)) throw std::runtime_error("eof");
+  if (n) { CK(cudaMalloc(&amp;a.dev, n)); a.owned = true;
+    CK(cudaMemcpyAsync(a.dev, buf.data(), n, cudaMemcpyHostToDevice, cx.stream)); CK(cudaStreamSynchronize(cx.stream)); }
+  in.push_back(a);
+}
+
+static void write_results(int fd, std::vector&lt;Res&gt;&amp; out) {
+  int32_t st = 0; uint32_t n = (uint32_t)out.size();
+  if (wr(fd, &amp;st, 4) || wr(fd, &amp;n, 4)) return;
+  for (auto&amp; r : out) {
+    Desc d{}; d.t = r.t; d.rank = r.rank;
+    if (r.handle) { d.handle = 1; d.r = r.id; d.c = (uint32_t)r.count; wr(fd, &amp;d, sizeof d); continue; }
+    d.r = r.r; d.c = r.c; if (wr(fd, &amp;d, sizeof d)) return;
+    if (!r.host.empty() &amp;&amp; wr(fd, r.host.data(), r.host.size())) return;
+  }
+}
+static void write_err(int fd, const std::string&amp; m) {
+  int32_t st = 1; uint32_t n = (uint32_t)m.size(); wr(fd, &amp;st, 4); wr(fd, &amp;n, 4); wr(fd, m.data(), m.size());
+}
+
+static void serve(Ctx&amp; cx, int fd) {
   uint32_t h[2];
   while (rd(fd, h, 8) == 0) {
-    std::vector&lt;Arg&gt; in, out; int st = 0;
-    for (uint32_t i = 0; i &lt; h[1] &amp;&amp; !st; i++) st = read_arg(cx, fd, HANDLES, in);   <span class="c">// copies data args up</span>
-    if (!st) st = h[0] &lt; std::size(OPS) ? OPS[h[0]].f(cx, in, out) : E_NOOP;
-    if (!st) cudaStreamSynchronize(cx.stream);
-    st ? write_err(fd, st, cx.msg) : write_results(cx, fd, HANDLES, out);            <span class="c">// copies data results down</span>
-    for (auto&amp; a : in) if (a.owned) cudaFreeAsync(a.dev, cx.stream);               <span class="c">// handles stay</span>
+    std::vector&lt;Arg&gt; in; std::vector&lt;Res&gt; out; std::string err;
+    try {
+      for (uint32_t i = 0; i &lt; h[1]; i++) {
+        try { read_arg(cx, fd, in); }
+        catch (OpError&amp; e) { if (err.empty()) err = e.what(); }     // keep reading: the request must be drained
+      }
+      if (err.empty()) {
+        if (h[0] &gt;= NOPS) err = "no such op";
+        else { try { OPS[h[0]].f(cx, in, out); } catch (OpError&amp; e) { err = std::string(OPS[h[0]].name) + ": " + e.what(); } }
+      }
+    } catch (std::runtime_error&amp;) { for (auto&amp; a : in) if (a.owned) cudaFree(a.dev); return; }   // the client went away
+    for (auto&amp; a : in) if (a.owned) cudaFree(a.dev);                // handles stay
+    if (err.empty()) write_results(fd, out); else write_err(fd, err);
   }
-  return 0;
+}
+
+int main(int argc, char** argv) {
+  const char* host = argc &gt; 1 ? argv[1] : "127.0.0.1"; int port = argc &gt; 2 ? atoi(argv[2]) : 7070;
+  Ctx cx;
+  CK(cudaStreamCreate(&amp;cx.stream));
+  CB(cublasCreate(&amp;cx.blas)); CB(cublasSetStream(cx.blas, cx.stream));
+  CS(cusolverDnCreate(&amp;cx.solver)); CS(cusolverDnSetStream(cx.solver, cx.stream));
+  CR(curandCreateGenerator(&amp;cx.rng, CURAND_RNG_PSEUDO_PHILOX4_32_10)); CR(curandSetStream(cx.rng, cx.stream));
+  cudaDeviceProp p; CK(cudaGetDeviceProperties(&amp;p, 0));
+  int s = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+  setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &amp;one, sizeof one);
+  sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons((uint16_t)port); inet_pton(AF_INET, host, &amp;a.sin_addr);
+  if (bind(s, (sockaddr*)&amp;a, sizeof a) || listen(s, 4)) { perror("cudad: bind"); return 1; }
+  fprintf(stderr, "cudad: %s, %zu ops, listening on %s:%d\n", p.name, NOPS, host, port);
+  for (;;) {
+    int fd = accept(s, nullptr, nullptr); if (fd &lt; 0) continue;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &amp;one, sizeof one);
+    fprintf(stderr, "cudad: client connected\n");
+    serve(cx, fd); close(fd);
+    fprintf(stderr, "cudad: client gone, %zu handles alive\n", cx.handles.size());
+  }
+}</pre></div>
+  </div></details>
+  <details class="srcfile" id="src-core"><summary><span class="fn">daemon/ops/core.cu</span><span class="role">the connector's ops and the building blocks</span><span class="lc">80 lines</span></summary><div class="body">
+    <p class="desc">put, get, free, normals (cuRAND Philox), mmu (cuBLAS dgemm on row-major q matrices), chol (cuSOLVER batched potrf). Every check in K1–K4 passed on these.</p>
+    <div class="code"><pre data-lang="cuda">// daemon/ops/core.cu — the connector's own ops and the building blocks.
+//   put x          -&gt; handle     a copy of x on the card, alive until freed
+//   get h          -&gt; x          the handle's bytes, back
+//   free h         -&gt; ()
+//   normals seed n -&gt; n floats   Philox4x32-10 standard normals, one stream per seed
+//   mmu A B        -&gt; A·B        cuBLAS dgemm on row-major q matrices; A or B may be handles
+//   chol S k       -&gt; L          a stack of k×k SPD matrices, flattened; their lower Cholesky factors, flattened
+#include "../cudad.h"
+
+void op_put(Ctx&amp; cx, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp; out) {
+  need(in.size() == 1 &amp;&amp; in[0].rank &gt; 0 &amp;&amp; !in[0].handle, "put takes one vector or matrix");
+  Arg a = in[0]; a.owned = false; a.handle = true; a.id = cx.next++;
+  in[0].owned = false;                                   // the daemon must not free it after the call
+  cx.handles[a.id] = a;
+  Res r; r.handle = true; r.id = a.id; r.t = a.t; r.rank = a.rank; r.count = a.count(); out.push_back(r);
+}
+
+void op_get(Ctx&amp; cx, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp; out) {
+  need(in.size() == 1 &amp;&amp; in[0].handle, "get takes a handle");
+  const Arg&amp; a = in[0]; out.push_back(res_dev(a.t, a.rank, a.r, a.c, a.dev, cx.stream));
+}
+
+void op_free(Ctx&amp; cx, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp;) {
+  need(in.size() == 1 &amp;&amp; in[0].handle, "free takes a handle");
+  auto it = cx.handles.find(in[0].id); need(it != cx.handles.end(), "no such handle");
+  CK(cudaFree(it-&gt;second.dev)); cx.handles.erase(it);
+}
+
+void op_normals(Ctx&amp; cx, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp; out) {
+  need(in.size() == 2 &amp;&amp; in[0].rank == 0 &amp;&amp; in[1].rank == 0 &amp;&amp; in[0].t == -T_J &amp;&amp; in[1].t == -T_J, "normals takes seed;n as longs");
+  long long seed = in[0].v.j, n = in[1].v.j; need(n &gt; 0 &amp;&amp; n &lt; (1ll &lt;&lt; 32), "normals: n out of range");
+  size_t m = (size_t)n + (n &amp; 1);                        // cuRAND wants an even count for normals
+  double* d; CK(cudaMalloc(&amp;d, m * 8));
+  CR(curandSetPseudoRandomGeneratorSeed(cx.rng, (unsigned long long)seed));
+  CR(curandSetGeneratorOffset(cx.rng, 0));
+  CR(curandGenerateNormalDouble(cx.rng, d, m, 0.0, 1.0));
+  out.push_back(res_dev(T_F, 1, (uint32_t)n, 0, d, cx.stream)); cudaFree(d);
+}
+
+void op_mmu(Ctx&amp; cx, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp; out) {
+  need(in.size() == 2, "mmu takes A;B");
+  const Arg &amp;A = in[0], &amp;B = in[1];
+  need(A.t == T_F &amp;&amp; B.t == T_F &amp;&amp; A.rank == 2 &amp;&amp; B.rank == 2, "mmu: A and B must be float matrices");
+  need(A.c == B.r, "mmu: length");
+  int r = (int)A.r, k = (int)A.c, c = (int)B.c;
+  double* C; CK(cudaMalloc(&amp;C, (size_t)r * c * 8));
+  const double one = 1.0, zero = 0.0;
+  // q's rows are cuBLAS's columns: row-major C = A·B is column-major Cᵀ = Bᵀ·Aᵀ, the same bytes
+  CB(cublasDgemm(cx.blas, CUBLAS_OP_N, CUBLAS_OP_N, c, r, k, &amp;one, B.F(), c, A.F(), k, &amp;zero, C, c));
+  out.push_back(res_dev(T_F, 2, (uint32_t)r, (uint32_t)c, C, cx.stream)); cudaFree(C);
+}
+
+// zero row-major entries above the diagonal: column-major below it, which potrf left as the input
+__global__ static void zero_upper(double* S, int k, int nb) {
+  int b = blockIdx.x, i = threadIdx.y, j = threadIdx.x;
+  if (b &lt; nb &amp;&amp; i &lt; k &amp;&amp; j &lt; k &amp;&amp; j &gt; i) S[(size_t)b * k * k + (size_t)i * k + j] = 0.0;
+}
+
+void op_chol(Ctx&amp; cx, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp; out) {
+  need(in.size() == 2 &amp;&amp; in[1].rank == 0 &amp;&amp; in[1].t == -T_J, "chol takes S;k");
+  const Arg&amp; S = in[0]; long long k = in[1].v.j;
+  need(S.t == T_F &amp;&amp; S.rank &gt;= 1 &amp;&amp; k &gt; 0 &amp;&amp; k &lt;= 32, "chol: S float, 0 &lt; k &lt;= 32");
+  size_t n = S.count(); need(n % (size_t)(k * k) == 0, "chol: length is not a multiple of k*k");
+  int nb = (int)(n / (size_t)(k * k));
+  double* L; CK(cudaMalloc(&amp;L, n * 8));
+  CK(cudaMemcpyAsync(L, S.dev, n * 8, cudaMemcpyDeviceToDevice, cx.stream));
+  std::vector&lt;double*&gt; ptrs(nb); for (int b = 0; b &lt; nb; b++) ptrs[b] = L + (size_t)b * k * k;
+  double** dp; int* info; CK(cudaMalloc(&amp;dp, nb * sizeof(double*))); CK(cudaMalloc(&amp;info, nb * sizeof(int)));
+  CK(cudaMemcpyAsync(dp, ptrs.data(), nb * sizeof(double*), cudaMemcpyHostToDevice, cx.stream));
+  // symmetric, so row-major is column-major; UPPER in column-major is row-major lower: A = Uᵀ U = L Lᵀ
+  CS(cusolverDnDpotrfBatched(cx.solver, CUBLAS_FILL_MODE_UPPER, (int)k, dp, (int)k, info, nb));
+  zero_upper&lt;&lt;&lt;nb, dim3((unsigned)k, (unsigned)k), 0, cx.stream&gt;&gt;&gt;(L, (int)k, nb);
+  CK(cudaGetLastError());
+  std::vector&lt;int&gt; hinfo(nb);
+  CK(cudaMemcpyAsync(hinfo.data(), info, nb * sizeof(int), cudaMemcpyDeviceToHost, cx.stream));
+  CK(cudaStreamSynchronize(cx.stream));
+  cudaFree(dp); cudaFree(info);
+  for (int b = 0; b &lt; nb; b++) if (hinfo[b]) { cudaFree(L); throw OpError("matrix " + std::to_string(b) + " is not positive definite"); }
+  out.push_back(res_dev(T_F, 1, (uint32_t)n, 0, L, cx.stream)); cudaFree(L);
+}</pre></div>
+  </div></details>
+  <details class="srcfile" id="src-h"><summary><span class="fn">daemon/cudad.h</span><span class="role">Arg, Res, Ctx, the op signature</span><span class="lc">63 lines</span></summary><div class="body">
+    <div class="code"><pre data-lang="cuda">// daemon/cudad.h — what every op sees: arguments on the card, results on their way back, the context.
+#pragma once
+#include &lt;cstdint&gt;
+#include &lt;cstring&gt;
+#include &lt;stdexcept&gt;
+#include &lt;string&gt;
+#include &lt;unordered_map&gt;
+#include &lt;vector&gt;
+#include &lt;cuda_runtime.h&gt;
+#include &lt;cublas_v2.h&gt;
+#include &lt;cusolverDn.h&gt;
+#include &lt;curand.h&gt;
+
+enum : int8_t { T_I = 6, T_J = 7, T_E = 8, T_F = 9, T_S = 11 };   // q's type codes
+inline size_t tsize(int t) { t = t &lt; 0 ? -t : t; return t == T_F || t == T_J ? 8 : t == T_I || t == T_E ? 4 : 0; }
+
+#pragma pack(push, 1)
+struct Desc { int8_t t, handle, rank, pad; uint32_t r, c; };
+#pragma pack(pop)
+
+// an argument: an atom (value on the host) or an array (bytes on the card)
+struct Arg {
+  int8_t t = 0, rank = 0; uint32_t r = 0, c = 0;
+  void* dev = nullptr; bool owned = false; bool handle = false; uint32_t id = 0;
+  union { double f; long long j; } v{};
+  size_t count() const { return rank == 0 ? 1 : rank == 1 ? r : (size_t)r * c; }
+  size_t bytes() const { return count() * tsize(t); }
+  double* F() const { return (double*)dev; }
+};
+
+// a result: bytes for the host, or a handle to bytes that stay on the card
+struct Res {
+  int8_t t = 0, rank = 0; uint32_t r = 0, c = 0;
+  bool handle = false; uint32_t id = 0; size_t count = 0;
+  std::vector&lt;char&gt; host;
+};
+
+struct Ctx {
+  cudaStream_t stream{}; cublasHandle_t blas{}; cusolverDnHandle_t solver{}; curandGenerator_t rng{};
+  std::unordered_map&lt;uint32_t, Arg&gt; handles; uint32_t next = 1;
+};
+
+struct OpError : std::runtime_error { using std::runtime_error::runtime_error; };
+#define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) throw OpError(std::string(#x ": ") + cudaGetErrorString(e_)); } while (0)
+#define CB(x) do { if ((x) != CUBLAS_STATUS_SUCCESS) throw OpError(#x " failed"); } while (0)
+#define CS(x) do { if ((x) != CUSOLVER_STATUS_SUCCESS) throw OpError(#x " failed"); } while (0)
+#define CR(x) do { if ((x) != CURAND_STATUS_SUCCESS) throw OpError(#x " failed"); } while (0)
+
+// helpers the ops share
+Res res_dev(int8_t t, int8_t rank, uint32_t r, uint32_t c, const void* dev, cudaStream_t s);   // copy back
+Res res_atom_j(long long j);
+inline void need(bool ok, const char* m) { if (!ok) throw OpError(m); }
+
+typedef void (*op_fn)(Ctx&amp;, std::vector&lt;Arg&gt;&amp; in, std::vector&lt;Res&gt;&amp; out);
+struct Op { const char* name; op_fn f; };
+
+// core ops, daemon/ops/core.cu
+void op_put(Ctx&amp;, std::vector&lt;Arg&gt;&amp;, std::vector&lt;Res&gt;&amp;);
+void op_get(Ctx&amp;, std::vector&lt;Arg&gt;&amp;, std::vector&lt;Res&gt;&amp;);
+void op_free(Ctx&amp;, std::vector&lt;Arg&gt;&amp;, std::vector&lt;Res&gt;&amp;);
+void op_normals(Ctx&amp;, std::vector&lt;Arg&gt;&amp;, std::vector&lt;Res&gt;&amp;);
+void op_mmu(Ctx&amp;, std::vector&lt;Arg&gt;&amp;, std::vector&lt;Res&gt;&amp;);
+void op_chol(Ctx&amp;, std::vector&lt;Arg&gt;&amp;, std::vector&lt;Res&gt;&amp;);</pre></div>
+  </div></details>
+  <details class="srcfile" id="src-wire"><summary><span class="fn">test/wire.c</span><span class="role">K1–K4 without q</span><span class="lc">128 lines</span></summary><div class="body">
+    <p class="desc">A C client that speaks the wire and checks every answer against a plain CPU computation. It ran the building-block labs on the pod before any q was connected.</p>
+    <div class="code"><pre data-lang="c">/* test/wire.c — the building-block labs K1–K4 without q: a C client that speaks cu.c's wire to cudad
+   and checks every answer against a plain CPU computation. Runs on the pod beside the daemon, or anywhere
+   the tunnel reaches.   cc -O2 -o test/wire test/wire.c -lm &amp;&amp; ./test/wire 127.0.0.1 7070 */
+#include &lt;math.h&gt;
+#include &lt;netdb.h&gt;
+#include &lt;netinet/tcp.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;sys/time.h&gt;
+#include &lt;unistd.h&gt;
+
+#pragma pack(push, 1)
+typedef struct { int8_t t, handle, rank, pad; uint32_t r, c; } desc_t;
+#pragma pack(pop)
+static int F;
+static void die(const char *m) { fprintf(stderr, "wire: %s\n", m); exit(1); }
+static void wr(const void *b, size_t n) { const char *p = b; while (n) { ssize_t k = write(F, p, n); if (k &lt;= 0) die("send"); p += k; n -= k; } }
+static void rd(void *b, size_t n) { char *p = b; while (n) { ssize_t k = read(F, p, n); if (k &lt;= 0) die("recv"); p += k; n -= k; } }
+static double now(void) { struct timeval t; gettimeofday(&amp;t, 0); return t.tv_sec + t.tv_usec * 1e-6; }
+
+/* request builders */
+static void req(uint32_t op, uint32_t n) { uint32_t h[2] = { op, n }; wr(h, 8); }
+static void arg_vec(int8_t t, const void *p, uint32_t n, size_t sz) { desc_t d = { t, 0, 1, 0, n, 0 }; wr(&amp;d, sizeof d); wr(p, n * sz); }
+static void arg_mat(const double *p, uint32_t r, uint32_t c) { desc_t d = { 9, 0, 2, 0, r, c }; wr(&amp;d, sizeof d); wr(p, (size_t)r * c * 8); }
+static void arg_j(long long j) { desc_t d = { -7, 0, 0, 0, 0, 0 }; wr(&amp;d, sizeof d); wr(&amp;j, 8); }
+static void arg_h(uint32_t id, uint32_t n, int8_t t) { desc_t d = { t, 1, 0, 0, id, n }; wr(&amp;d, sizeof d); }
+
+/* reply: returns number of results; fills the first result's descriptor and bytes (caller frees) */
+static uint32_t reply(desc_t *d0, void **b0) {
+  int32_t st; uint32_t n; rd(&amp;st, 4); rd(&amp;n, 4);
+  if (st) { char m[512]; uint32_t k = n &lt; 511 ? n : 511; rd(m, k); m[k] = 0; fprintf(stderr, "  daemon error: %s\n", m); return 0xffffffff; }
+  for (uint32_t i = 0; i &lt; n; i++) {
+    desc_t d; rd(&amp;d, sizeof d); size_t bytes = 0;
+    if (!d.handle) bytes = d.t == 11 ? d.c : d.rank == 0 ? 8 : (size_t)(d.rank == 1 ? d.r : (size_t)d.r * d.c) * ((d.t == 9 || d.t == 7) ? 8 : 4);
+    void *b = bytes ? malloc(bytes) : 0; if (bytes) rd(b, bytes);
+    if (i == 0) { *d0 = d; *b0 = b; } else free(b);
+  }
+  return n;
+}
+
+static double urand(void) { return (rand() + 0.5) / ((double)RAND_MAX + 1); }
+static int fails = 0;
+static void check(const char *what, int ok) { printf("  %-58s %s\n", what, ok ? "ok" : "FAIL"); if (!ok) fails++; }
+
+int main(int argc, char **argv) {
+  const char *host = argc &gt; 1 ? argv[1] : "127.0.0.1", *port = argc &gt; 2 ? argv[2] : "7070";
+  struct addrinfo h = {0}, *a; h.ai_socktype = SOCK_STREAM;
+  if (getaddrinfo(host, port, &amp;h, &amp;a)) die("resolve");
+  F = socket(a-&gt;ai_family, a-&gt;ai_socktype, a-&gt;ai_protocol); if (connect(F, a-&gt;ai_addr, a-&gt;ai_addrlen)) die("connect");
+  int one = 1; setsockopt(F, IPPROTO_TCP, TCP_NODELAY, &amp;one, sizeof one);
+  desc_t d; void *b; srand(42);
+
+  /* op indices from op 0, by name */
+  req(0, 0); reply(&amp;d, &amp;b); char *names = b; int ix[16]; const char *want[] = { "ops", "put", "get", "free", "normals", "mmu", "chol" };
+  printf("ops:"); { char *p = names; for (uint32_t i = 0; i &lt; d.r; i++) { printf(" %s", p);
+      for (int w = 0; w &lt; 7; w++) if (!strcmp(p, want[w])) ix[w] = i; p += strlen(p) + 1; } } printf("\n"); free(b);
+  enum { OPS, PUT, GET, FREE, NORM, MMU, CHOL };
+
+  printf("K1  put, get, nothing\n");
+  { uint32_t n = 1000000; double *x = malloc(n * 8); for (uint32_t i = 0; i &lt; n; i++) x[i] = urand();
+    req(ix[PUT], 1); arg_vec(9, x, n, 8); reply(&amp;d, &amp;b); uint32_t id = d.r; check("put 1e6 floats returns a handle", d.handle &amp;&amp; d.c == n);
+    req(ix[GET], 1); arg_h(id, n, 9); reply(&amp;d, &amp;b); check("get returns the same bytes", d.r == n &amp;&amp; !memcmp(b, x, n * 8)); free(b);
+    req(ix[FREE], 1); arg_h(id, n, 9); check("free", reply(&amp;d, &amp;b) == 0);
+    req(ix[GET], 1); arg_h(id, n, 9); check("get after free is an error", reply(&amp;d, &amp;b) == 0xffffffff);
+    long long *j = malloc(1000 * 8); int *ii = malloc(1000 * 4); for (int k = 0; k &lt; 1000; k++) { j[k] = k * 7 - 3; ii[k] = -k; }
+    req(ix[PUT], 1); arg_vec(7, j, 1000, 8); reply(&amp;d, &amp;b); id = d.r; req(ix[GET], 1); arg_h(id, 1000, 7); reply(&amp;d, &amp;b);
+    check("long vector round trip", !memcmp(b, j, 8000)); free(b); req(ix[FREE], 1); arg_h(id, 1000, 7); reply(&amp;d, &amp;b);
+    req(ix[PUT], 1); arg_vec(6, ii, 1000, 4); reply(&amp;d, &amp;b); id = d.r; req(ix[GET], 1); arg_h(id, 1000, 6); reply(&amp;d, &amp;b);
+    check("int vector round trip", !memcmp(b, ii, 4000)); free(b); req(ix[FREE], 1); arg_h(id, 1000, 6); reply(&amp;d, &amp;b);
+    req(ix[PUT], 1); arg_mat(x, 300, 500); reply(&amp;d, &amp;b); id = d.r; req(ix[GET], 1); arg_h(id, 150000, 9); reply(&amp;d, &amp;b);
+    check("300 x 500 matrix round trip, shape kept", d.rank == 2 &amp;&amp; d.r == 300 &amp;&amp; d.c == 500 &amp;&amp; !memcmp(b, x, 150000 * 8)); free(b);
+    req(ix[FREE], 1); arg_h(id, 150000, 9); reply(&amp;d, &amp;b);
+    double t0 = now(); for (int k = 0; k &lt; 2000; k++) { req(ix[OPS], 0); reply(&amp;d, &amp;b); free(b); }
+    printf("  empty call (ops), mean of 2,000 on loopback: %.1f us\n", (now() - t0) / 2000 * 1e6);
+    t0 = now(); req(ix[PUT], 1); arg_vec(9, x, n, 8); reply(&amp;d, &amp;b); id = d.r; double tp = now() - t0;
+    t0 = now(); req(ix[GET], 1); arg_h(id, n, 9); reply(&amp;d, &amp;b); free(b); double tg = now() - t0; req(ix[FREE], 1); arg_h(id, n, 9); reply(&amp;d, &amp;b);
+    printf("  put / get of 8 MB on loopback: %.2f / %.2f ms\n", tp * 1e3, tg * 1e3);
+    free(x); free(j); free(ii); }
+
+  printf("K2  Philox normals\n");
+  { long long n = 10000000; req(ix[NORM], 2); arg_j(42); arg_j(n); double t0 = now(); reply(&amp;d, &amp;b); double t = now() - t0;
+    double *z = b, m = 0, v = 0, s3 = 0, s4 = 0, c1 = 0;
+    for (long long i = 0; i &lt; n; i++) m += z[i]; m /= n;
+    for (long long i = 0; i &lt; n; i++) { double e = z[i] - m, e2 = e * e; v += e2; s3 += e2 * e; s4 += e2 * e2; } v /= n; s3 /= n; s4 /= n;
+    for (long long i = 0; i + 1 &lt; n; i++) c1 += (z[i] - m) * (z[i + 1] - m); c1 /= (n - 1) * v;
+    double sk = s3 / pow(v, 1.5), ku = s4 / (v * v) - 3;
+    printf("  1e7 draws in %.0f ms: mean %.5f var %.5f skew %.5f exkurt %.5f lag1 %.5f\n", t * 1e3, m, v, sk, ku, c1);
+    double se = 1 / sqrt((double)n);
+    check("mean, var, skew, exkurt, lag-1 within 3 standard errors",
+      fabs(m) &lt; 3 * se &amp;&amp; fabs(v - 1) &lt; 3 * sqrt(2.0) * se &amp;&amp; fabs(sk) &lt; 3 * sqrt(6.0) * se &amp;&amp; fabs(ku) &lt; 3 * sqrt(24.0) * se &amp;&amp; fabs(c1) &lt; 3 * se);
+    req(ix[NORM], 2); arg_j(42); arg_j(1000); void *b2; desc_t d2; reply(&amp;d2, &amp;b2);
+    check("same seed, same first 1,000 draws", !memcmp(b2, z, 8000)); free(b2);
+    req(ix[NORM], 2); arg_j(43); arg_j(1000); reply(&amp;d2, &amp;b2); check("another seed, other draws", memcmp(b2, z, 8000)); free(b2);
+    free(z); }
+
+  printf("K3  mmu\n");
+  { int sizes[] = { 8, 500, 1000 };
+    for (int s = 0; s &lt; 3; s++) { int N = sizes[s]; double *A = malloc((size_t)N * N * 8), *B = malloc((size_t)N * N * 8), *C = calloc((size_t)N * N, 8);
+      for (long i = 0; i &lt; (long)N * N; i++) { A[i] = urand(); B[i] = urand(); }
+      for (int i = 0; i &lt; N; i++) for (int k = 0; k &lt; N; k++) { double aik = A[(long)i * N + k]; for (int j = 0; j &lt; N; j++) C[(long)i * N + j] += aik * B[(long)k * N + j]; }
+      double t0 = now(); req(ix[MMU], 2); arg_mat(A, N, N); arg_mat(B, N, N); reply(&amp;d, &amp;b); double t = now() - t0;
+      double *G = b, mr = 0; for (long i = 0; i &lt; (long)N * N; i++) { double r = fabs(G[i] - C[i]) / fabs(C[i]); if (r &gt; mr) mr = r; }
+      char w[80]; snprintf(w, 80, "%d x %d: largest relative difference %.1e (call %.1f ms)", N, N, mr, t * 1e3); check(w, d.r == (uint32_t)N &amp;&amp; mr &lt; 1e-12);
+      if (N == 500) { req(ix[PUT], 1); arg_mat(A, N, N); desc_t dh; void *bh; reply(&amp;dh, &amp;bh); uint32_t id = dh.r;
+        req(ix[MMU], 2); arg_h(id, N * N, 9); arg_mat(B, N, N); void *b3; desc_t d3; reply(&amp;d3, &amp;b3);
+        check("500 x 500 with A as a handle: the same bytes", !memcmp(b3, G, (size_t)N * N * 8)); free(b3); req(ix[FREE], 1); arg_h(id, N * N, 9); reply(&amp;dh, &amp;bh); }
+      { double R[6] = { 1, 2, 3, 4, 5, 6 }, S[6] = { 7, 8, 9, 10, 11, 12 }; if (N == 8) { req(ix[MMU], 2); arg_mat(R, 2, 3); arg_mat(S, 3, 2); void *b4; desc_t d4; reply(&amp;d4, &amp;b4);
+          double *g = b4; check("2x3 . 3x2 = (58 64;139 154): rows, not columns", d4.r == 2 &amp;&amp; d4.c == 2 &amp;&amp; g[0] == 58 &amp;&amp; g[1] == 64 &amp;&amp; g[2] == 139 &amp;&amp; g[3] == 154); free(b4); } }
+      free(A); free(B); free(C); free(G); } }
+
+  printf("K4  batched Cholesky\n");
+  { int K = 8, NB = 751; double *S = malloc((size_t)NB * K * K * 8), *L = calloc((size_t)NB * K * K, 8);
+    for (int b0 = 0; b0 &lt; NB; b0++) { double M[64]; for (int i = 0; i &lt; 64; i++) M[i] = urand();
+      double *s = S + (size_t)b0 * 64; for (int i = 0; i &lt; K; i++) for (int j = 0; j &lt; K; j++) { double acc = i == j; for (int k = 0; k &lt; K; k++) acc += M[i * K + k] * M[j * K + k]; s[i * K + j] = acc; } }
+    for (int b0 = 0; b0 &lt; NB; b0++) { double *A = S + (size_t)b0 * 64, *l = L + (size_t)b0 * 64;   /* .var.chol, in C: peel row by row */
+      for (int i = 0; i &lt; K; i++) for (int j = 0; j &lt;= i; j++) { double s = A[i * K + j]; for (int k = 0; k &lt; j; k++) s -= l[i * K + k] * l[j * K + k]; l[i * K + j] = i == j ? sqrt(s) : s / l[j * K + j]; } }
+    double t0 = now(); req(ix[CHOL], 2); arg_vec(9, S, NB * K * K, 8); arg_j(K); reply(&amp;d, &amp;b); double t = now() - t0;
+    double *G = b, mx = 0; for (long i = 0; i &lt; (long)NB * K * K; i++) { double e = fabs(G[i] - L[i]); if (e &gt; mx) mx = e; }
+    char w[90]; snprintf(w, 90, "751 factors of 8 x 8: largest difference %.1e (call %.1f ms)", mx, t * 1e3); check(w, mx &lt; 1e-12); free(G);
+    S[5 * 64] = -1; req(ix[CHOL], 2); arg_vec(9, S, NB * K * K, 8); arg_j(K); check("a matrix that is not positive definite is named", reply(&amp;d, &amp;b) == 0xffffffff);
+    free(S); free(L); }
+
+  printf("%s\n", fails ? "SOME CHECKS FAILED" : "all checks passed");
+  return fails != 0;
 }</pre></div>
   </div></details>
 
@@ -613,13 +1049,14 @@ static int serve(Ctx&amp; cx, int fd) {
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The wire, alone. Put a vector and get it back: it must be identical, bit for bit, for every type the client sends. Then time an op that does nothing, <code>ops</code>, a few thousand times: that is the floor under every call, the price of q staying home.</p>
       <p class="notice"><b>Record:</b> identity for float, long, int and real vectors and a float matrix; the median and 99th percentile of an empty call.</p>
+          <p class="notice"><b>Measured</b> (RTX 4090 pod, daemon and <code>test/wire</code> on the same machine, 26 Dec 2026): float, long and int vectors and a 300 × 500 matrix come back bit for bit, shape kept; <code>get</code> after <code>free</code> is an error. An empty call averaged 109 µs over 2,000 on loopback; a put and a get of 8 MB took 6.5 and 8.8 ms. Through the tunnel from the Mac, the internet round trip adds to both.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)\l cu.q
 q)c:.cu.open[`127.0.0.1;7070]
 q)key .cu.op                                <span class="c">/ the daemon's ops, by name</span>
 q)x:1e6?1f; h:.cu.put[c;x]
-q)h                                         <span class="c">/ `id`n`t!(1;1000000;9h)</span>
+q)h                                         <span class="c">/ (`cuh;1;1000000;9h)</span>
 q)x~.cu.get[c;h]                            <span class="c">/ 1b</span>
 q).cu.free[c;h]
 q)\t:1000 .cu.call[c;`ops;()]              <span class="c">/ ms for 1,000 empty round trips</span></pre></div>
@@ -632,6 +1069,7 @@ q)\t:1000 .cu.call[c;`ops;()]              <span class="c">/ ms for 1,000 empty 
       <div class="where">Run in <span class="tag tsh">Q</span> and <span class="tag tany">POD</span></div>
       <p><code>normals</code> fills a buffer from Philox4x32-10, a counter-based generator: draw k of stream s is a pure function of (seed, s, k), so no state needs saving and no two threads ever share a draw.<sup class="fnr" id="fnr-k4"><a href="#fn-k4">5</a></sup> Check the device against cuRAND's host generator with the same seed, then the first four moments and the lag-one correlation from q.</p>
       <p class="notice"><b>Record:</b> device against host, equal bit for bit; mean, variance, skew and excess kurtosis of 10⁷ draws, each within three standard errors of 0, 1, 0, 0.</p>
+          <p class="notice"><b>Measured:</b> 10⁷ draws in 136 ms, round trip included: mean −0.00055, variance 0.99994, skew 0.00050, excess kurtosis −0.00150, lag-one correlation 0.00047, all within three standard errors. The same seed gives the same draws; another seed, other draws.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)z:.cu.normals[c;42;10000000]
@@ -649,6 +1087,7 @@ q)z[til -1+count z] cor 1_z                 <span class="c">/ ~0</span></pre></d
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p><code>mmu</code> is cuBLAS's <code>dgemm</code>. q's matrices are rows; cuBLAS's are columns. Rather than transpose, the op computes \(B^{\top}A^{\top}\) in column order, which is \(AB\) in row order: the same bytes, read the other way. Check against q's <code>mmu</code> at three sizes, and once with A as a handle.</p>
       <p class="notice"><b>Record:</b> the largest relative difference from q at 8 × 8, 500 × 500 and 2,000 × 2,000; expect around 10⁻¹⁴, since the summation order differs.</p>
+          <p class="notice"><b>Measured:</b> largest relative difference from a plain triple loop 2.2 × 10⁻¹⁶ at 8 × 8, 5.7 × 10⁻¹⁶ at 500 × 500, 4.0 × 10⁻¹⁵ at 1,000 × 1,000. A 2 × 3 by 3 × 2 product gives (58 64; 139 154), so rows are rows. A as a handle gives the same bytes.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)A:500 500#250000?1f; B:500 500#250000?1f
@@ -665,6 +1104,7 @@ q)G~.cu.mmu[c;hA;B]                         <span class="c">/ the handle gives t
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p><code>chol</code> is <code>cusolverDnDpotrfBatched</code>: a stack of symmetric positive-definite matrices, factorised in one call. The VaR paper's EWMA covariance is exactly such a stack, one 8 × 8 matrix per day. Check every factor against <code>.var.chol</code>, the paper's own peeling loop.</p>
       <p class="notice"><b>Record:</b> the largest absolute difference over 751 factors, expected below 10⁻¹²; and the batch's status, which reports any matrix that is not positive definite by its index.</p>
+          <p class="notice"><b>Measured:</b> 751 factors of 8 × 8 in one call of 1.5 ms, largest difference from the peeling loop 6.7 × 10⁻¹⁶. A matrix made indefinite is reported by its index: <code>chol: matrix 5 is not positive definite</code>.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)\l ../var-agg/var.q
@@ -1389,7 +1829,7 @@ cd /workspace/cuda-q &amp;&amp; /workspace/peachq/q rgb.q 127.0.0.1:5010 -p 5014
         <tr><td>float vector</td><td><code>1 2 3f</code></td><td>t 9, rank 1, r 3</td></tr>
         <tr><td>float matrix</td><td><code>2 3#6?1f</code></td><td>t 9, rank 2, r 2, c 3; rows in order</td></tr>
         <tr><td>long atom</td><td><code>42</code></td><td>t −7, rank 0; 8 bytes</td></tr>
-        <tr><td>handle</td><td><code>`id`n`t!(7;751;9h)</code></td><td>flag 1, r 7; no bytes</td></tr>
+        <tr><td>handle</td><td><code>(`cuh;7;751;9h)</code></td><td>flag 1, r 7; no bytes</td></tr>
       </tbody></table></div>
     </div>
   </div>

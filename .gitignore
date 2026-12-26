@@ -4,3 +4,4 @@ daemon/cudad
 __pycache__/
 .DS_Store
 test/*.so
+test/wire

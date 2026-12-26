@@ -22,19 +22,23 @@ new kernel and one line of q.
 
 ## Status
 
-Design. The document and the code sketches in it are written; nothing has been compiled or measured yet.
-Every timing table in `index.html` is marked — until the labs run on the pod.
+The connector is built: `cu.q`, `c/cu.c`, the daemon `cudad` with its op and handle tables, and the building
+blocks (put/get/free, Philox normals, mmu, batched Cholesky). Labs K1–K4 passed on an RTX 4090 pod with
+`test/wire`, a C client that checks every answer against a plain CPU computation. The four tasks (Parts I–IV)
+are still sketches in `index.html`. peachq's first checks (Q1) passed on the Mac.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `index.html` | The document: the design, the model, the source sketches, Run It, the labs, choosing the silicon, what else runs on the pod |
-| `cu.q` | `.cu`: open, call, put, get, free, and the building blocks (to come) |
-| `c/cu.c` | the client `cu.so`: K objects in and out of a socket (to come) |
-| `daemon/cudad.cu` | the server: op table, handle table, pinned buffers (to come) |
-| `daemon/ops/*.cu` | one file per task: `core`, `smc`, `xva`, `path` (to come) |
-| `gs.q`, `rg.q` | Part I in q: the filter's wrappers and the subscriber (to come) |
+| `cu.q` | `.cu`: open, call, put, get, free, normals, mmu, chol |
+| `c/cu.c` | the client `cu.so` that q loads with `2:`: K objects in and out of a socket; KDB-X or peachq |
+| `daemon/cudad.cu`, `daemon/cudad.h` | the server: op table, handle table, one stream; built on the pod |
+| `daemon/ops/core.cu` | put, get, free, normals (cuRAND Philox), mmu (cuBLAS), chol (cuSOLVER batched) |
+| `test/wire.c` | labs K1–K4 without q: a C client checked against CPU results |
+| `test/two.c` | the smallest `2:` library, for checking a q (KDB-X or peachq) loads k.h libraries |
+| `Makefile` | `make mac`, `make linux`, `make pod ARCH=sm_89`, `make wire` |
 
 ## Run it
 
@@ -43,5 +47,13 @@ See *Run It* in the document. In short: create a pod, build `cudad` on it, open 
     cd ~/Code/cuda-q && ssh -N -L 7070:127.0.0.1:7070 root@<pod-ip> -p <ssh-port> -i ~/.ssh/id_ed25519
     cd ~/Code/cuda-q && make mac
     cd ~/Code/cuda-q && q cu.q
+    q)c:.cu.open[`127.0.0.1;7070]
+    q)key .cu.op
+
+On the pod:
+
+    cd /root/cuda-q && make pod ARCH=sm_89 && make wire
+    cd /root/cuda-q && ./daemon/cudad 127.0.0.1 7070 &
+    cd /root/cuda-q && ./test/wire 127.0.0.1 7070
 
 Stop the pod at the end of every session.
