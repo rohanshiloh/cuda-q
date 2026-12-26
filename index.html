@@ -482,6 +482,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
       <tr><td>daemon/ops/path.cu</td><td>Part IV: <code>path.lives</code> <span class="g">· pod</span></td></tr>
       <tr><td>gs.q · rg.q</td><td>Part I in q: the filter's wrappers, and the subscriber <span class="g">· Mac</span></td></tr>
       <tr><td>gv.q · gx.q · gp.q</td><td>Parts II, III and IV in q: each op's wrapper <span class="g">· Mac</span></td></tr>
+      <tr><td>xq.q</td><td>Part III in plain q, no tape, by blocks under <code>peach</code>: the fair baseline <span class="g">· Mac</span></td></tr>
       <tr><td>test/</td><td>one q script per lab, each loading the paper it checks against <span class="g">· Mac</span></td></tr>
       <tr><td>Makefile</td><td><code>make mac</code> builds <code>c/cu.so</code>; <code>make pod ARCH=sm_89</code> builds <code>daemon/cudad</code></td></tr>
     </tbody></table></div>
@@ -1581,7 +1582,7 @@ max abs raze (a`strip)-b`strip               <span class="c">/ rounding only</sp
       <h3><span class="n">V2</span>The Crossover</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>V1 sends the moves back, and the moves are the heavy return: that is why the fit table calls VaR fair. V2 asks what happens when the pricing goes to the card too. <code>var.mc</code> takes a linear book over k factors (means, covariance, an exposure to each) and does every step on the card: the Cholesky factor, the normals, the whole k × n block of moves, the P&amp;L of every draw, the sort. Three numbers come back: VaR 99%, ES 97.5%, mean P&amp;L. The same book in q is <code>.var.chol</code>, <code>mmu</code> and <code>.var.var</code>. At eight factors and ten thousand draws the GPU should lose to the round trip; the table finds where the lines cross. The moves are kept whole on both sides, as a book with options would need them, even though a linear book could skip them.</p>
-      <p class="notice"><b>Measured</b> (26 Dec 2026): with q's normals both ways at 64 factors and 10,000 draws, VaR 1,521,888.2088077213 and ES 1,518,108.1874027885 agree to every digit, the mean P&amp;L to the last. In the table the card's time includes the round trip to Iceland, about 120 ms and noisy, which is why its small rows wander between 130 and 340 ms. The lines cross between 10⁵ and 10⁶ draws at 8 and 64 factors, and between 10⁴ and 10⁵ at 512, where the card is five times faster. q's normals are drawn before its clock starts; the card's are drawn on the clock.</p>
+      <p class="notice"><b>Measured</b> (26 Dec 2026): with q's normals both ways at 64 factors and 10,000 draws, VaR 1,521,888.2088077213 and ES 1,518,108.1874027885 agree to every digit, the mean P&amp;L to the last. In the table the card's time includes the round trip to Iceland, about 120 ms and noisy, which is why its small rows wander between 130 and 340 ms. The lines cross between 10⁵ and 10⁶ draws at 8 and 64 factors, and between 10⁴ and 10⁵ at 512, where the card is five times faster. q's normals are drawn before its clock starts; the card's are drawn on the clock. Under <code>peach</code> on four slices, the million draws at 64 factors took 806 ms against 1,007 on one thread, with the same VaR to every digit: q's <code>mmu</code> is already fast, and splitting it buys little. The card's 248 ms is three times <code>peach</code>.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
@@ -1601,6 +1602,7 @@ max abs raze (a`strip)-b`strip               <span class="c">/ rounding only</sp
   <h2>Part III — Exposure Paths</h2>
   <p class="lead"><span class="mnote"><b>The paper.</b> <a href="https://rohanshiloh.github.io/xva-ccr/xVA.html">Exposure Paths and the Price of a Counterparty</a>: Hull–White rates and GBM EURUSD simulated exactly on a quarterly grid with margin-period lags, eight trades in three netting sets, EE, ENE, PFE, CVA and the rest.</span><code>.xva.sim</code> draws 2,000 paths of the short-rate factor, its integral and the FX rate on the grid <code>.xva.U</code>, exactly, from <code>.var.z</code> normals. <code>.xva.expo</code> then revalues each netting set on each path at each date, through the automatic-differentiation tape, and the profiles feed CVA. The simulation and the plain revaluation are one thread per path; the tape, which gives every sensitivity in one backward pass, stays in q.</p>
   <p><span class="mnote"><b>Why split there.</b> The tape records every operation for the backward pass; on a GPU it would be a different program. The profiles it consumes are just numbers, and those the card can make for a million paths.</span>One op, <code>xva.prof</code>, one thread a path. Each thread runs <code>.xva.step</code> along <code>.xva.U</code>, keeping x, the discount factor and the FX factor at every date; then at each quarter it prices each swap and forward with the Brigo–Mercurio bond the paper uses in <code>.xva.Gc</code>, nets them per set, does the same at the margin-period lag, and applies each CSA's threshold and MTA as <code>.xva.expo</code> does. The paths never leave the thread. What comes back is <code>.xva.prof</code>'s first five profiles per netting set and date, EE, PFE, ENE and their discounted forms: 300 numbers, whether the paths number two thousand or a million. They go into <code>.xva.cvap</code>, <code>.xva.dvap</code> and <code>.xva.fvap</code> unchanged. Haircut stresses and initial margin stay in q.</p>
+  <p><span class="mnote"><b>Why a second q version.</b> The paper's code records every price on a global tape, and <code>peach</code> threads cannot write globals. The baseline has to be q at its best, not q carrying machinery the GPU skips.</span>The fair baseline is <code>xq.q</code>: the kernel's arithmetic in plain q, vectorised over a block of paths, every function pure, so blocks run under <code>peach</code>. On the paper's 2,000 paths it gives the tape's profiles and CVA to the last bit.</p>
   <div class="code"><pre><span class="c">/ gx.q — the book, the CSAs and the grid as the op wants them; profiles back, finished as .xva.prof finishes them</span>
 .gx.prof:{[c;N;seed] .gx.dict .cu.call[c;`xva.prof;.gx.args[],("j"$N;"j"$seed)]}
 .gx.profz:{[c;Z] .gx.dict .cu.call[c;`xva.prof;.gx.args[],("j"$.xva.N;"j"$0;"f"$Z)]}   <span class="c">/ q's normals</span>
@@ -1611,7 +1613,7 @@ max abs raze (a`strip)-b`strip               <span class="c">/ rounding only</sp
       <h3><span class="n">X1</span>The Same 2,000 Paths</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>Send <code>xva.prof</code> the very normals <code>.xva.sim</code> uses for seed 17, 4.8 MB of them, and compare the five profiles, then CVA. EE and ENE must agree to rounding; PFE exactly where no two paths tie at the quantile.</p>
-      <p class="notice"><b>Measured</b> (RTX 4090, Iceland; KDB-X 5.0 Community Edition on the Mac in Toronto; 26 Dec 2026): the largest differences over the 20 dates are 2 × 10⁻⁷ in EE, ENE and their discounted forms and 3 × 10⁻⁵ in PFE, on exposures of millions: agreement to 10⁻¹³, rounding in the sums. CVA: ACME 30,879.5969129 both ways, BOREAL 23,366.7803682, CORVO 25,770.6798184, equal to eleven or twelve digits. q made the three profiles in 21 ms, vectorised across paths; the card took 871 ms, nearly all of it the 4.8 MB of normals going up. At the paper's size q wins outright.</p>
+      <p class="notice"><b>Measured</b> (RTX 4090, Iceland; KDB-X 5.0 Community Edition on the Mac in Toronto; 26 Dec 2026): the largest differences over the 20 dates are 2 × 10⁻⁷ in EE, ENE and their discounted forms and 3 × 10⁻⁵ in PFE, on exposures of millions: agreement to 10⁻¹³, rounding in the sums. CVA: ACME 30,879.5969129 both ways, BOREAL 23,366.7803682, CORVO 25,770.6798184, equal to eleven or twelve digits. q made the three profiles in 21 ms, vectorised across paths; the card took 871 ms, nearly all of it the 4.8 MB of normals going up. At the paper's size q wins outright. Plain q without the tape (<code>xq.q</code>) gives the tape's five profiles with a difference of exactly zero, and the same CVA to every digit, in 26 ms.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre><span class="c">/ test/x1.q — the paper's paths, then the paper's CVA from GPU profiles</span>
@@ -1631,7 +1633,7 @@ flip `q`gpu!(.gx.cva Q;.gx.cva G)</pre></div>
       <h3><span class="n">X2</span>A Million Paths</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The reason for the part. With Philox normals on the card, run 2,000, 20,000, 200,000 and 1,000,000 paths and watch the PFE profile and CVA settle. At 2,000 paths the 97.5% quantile is read from the 50 worst; at a million, from 25,000.</p>
-      <p class="notice"><b>Measured</b> (26 Dec 2026, Philox on the card, seed 17): a million paths in 779 ms, round trip included. One run's CVA spreads by 241, 142 and 87 across 20 seeds at 20,000 paths and by 26, 23 and 13 at a million, for ACME, BOREAL and CORVO: the paper's 2,000-path CVA carries about ±2.5% of noise on ACME, a million paths about ±0.1%. ACME's peak PFE climbs from 5.62 to 5.84 million as the 97.5% tail fills in: at 2,000 paths it was read from 50 paths, and understated by 4%.</p>
+      <p class="notice"><b>Measured</b> (26 Dec 2026, Philox on the card, seed 17): a million paths in 779 ms, round trip included. One run's CVA spreads by 241, 142 and 87 across 20 seeds at 20,000 paths and by 26, 23 and 13 at a million, for ACME, BOREAL and CORVO: the paper's 2,000-path CVA carries about ±2.5% of noise on ACME, a million paths about ±0.1%. ACME's peak PFE climbs from 5.62 to 5.84 million as the 97.5% tail fills in: at 2,000 paths it was read from 50 paths, and understated by 4%. In q, 100,000 paths took 1,057 ms on one thread and 640 ms under <code>peach</code>; a million under <code>peach</code> took 5.8 s, against the card's 0.78 s. <code>peach</code> on four threads buys only 1.7 times: the blocks are memory-heavy, and the Mac's memory bandwidth, not its cores, sets the pace.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
@@ -1770,15 +1772,15 @@ q)\t g:.gp.sb[c;hx;42;1000000;.path.n;20]               <span class="c">/ the ca
         <thead><tr><th>task, desk size</th><th>q, 1 thread</th><th>q, peach</th><th>GPU, round trip</th></tr></thead>
         <tbody>
           <tr><td>I · 2,000 symbols × 1,024 particles, one round</td><td>189 ms</td><td>67 ms</td><td>41 ms</td></tr>
-          <tr><td>II · 10⁶ draws, 64 factors, linear book</td><td>987 ms</td><td>—</td><td>248 ms</td></tr>
-          <tr><td>III · 10⁶ paths, three netting sets</td><td>≈ 10.5 s<sup>×</sup></td><td>—</td><td>0.78 s</td></tr>
+          <tr><td>II · 10⁶ draws, 64 factors, linear book</td><td>1,007 ms</td><td>806 ms</td><td>248 ms</td></tr>
+          <tr><td>III · 10⁶ paths, three netting sets</td><td>≈ 10.6 s<sup>×</sup></td><td>5.8 s</td><td>0.78 s</td></tr>
           <tr><td>IV · 10⁶ lives × 7,560 days</td><td>≈ 117 s<sup>×</sup></td><td>≈ 35 s<sup>×</sup></td><td>0.47 s</td></tr>
         </tbody></table></div>
-      <p class="g"><sup>×</sup> Measured at 2,000 (lives: 233 ms and 69 ms; paths: 21 ms) and scaled by 500; lives and paths are independent, so the scaling is linear, though a million xVA paths would not fit q's tape in 24 GB. <code>peach</code> was not run for II and III.</p>
+      <p class="g"><sup>×</sup> Lives: measured at 2,000 (233 ms and 69 ms) and scaled by 500. Paths: plain q without the tape (<code>xq.q</code>), measured at 100,000 (1,057 ms) and scaled by 10; under <code>peach</code> the million was run. Lives and paths are independent, so the scaling is linear.</p>
     </div>
   </div>
   <figure id="fig-speed">
-    <div class="fig"><svg viewBox="0 0 1000 390" role="img" aria-label="Runtime of each task in q on one thread, under peach, and on the GPU, log scale. I: 189, 67 and 41 ms. II: 987 ms in q, 248 ms on the GPU. III: about 10.5 s in q, 0.78 s on the GPU. IV: about 117 s, 35 s and 0.47 s.">
+    <div class="fig"><svg viewBox="0 0 1000 390" role="img" aria-label="Runtime of each task in q on one thread, under peach on four threads, and on the GPU, log scale. I: 189, 67 and 41 ms. II: 1,007, 806 and 248 ms. III: about 10.6 s, 5.8 s and 0.78 s. IV: about 117 s, 35 s and 0.47 s.">
       <g transform="translate(20,10)">
       <text x="0" y="16" class="lbl"><tspan style="font-weight:600">I · Particle filter</tspan></text><text x="0" y="33" class="sm">2,000 symbols × 1,024 particles, one round</text>
       <line x1="100.0" y1="44" x2="100.0" y2="140" stroke="currentColor" stroke-opacity=".15"/>
@@ -1819,14 +1821,15 @@ q)\t g:.gp.sb[c;hx;42;1000000;.path.n;20]               <span class="c">/ the ca
       <line x1="400.0" y1="44" x2="400.0" y2="140" stroke="currentColor" stroke-opacity=".15"/>
       <text x="400.0" y="154" text-anchor="middle" class="sm">1000 s</text>
       <text x="92" y="65" text-anchor="end" class="sm">q, 1 thread</text>
-      <rect x="100" y="50" width="119.7" height="20" style="fill:var(--s0)"/>
-      <text x="225.7" y="65" class="mono">987 ms</text>
+      <rect x="100" y="50" width="120.2" height="20" style="fill:var(--s0)"/>
+      <text x="226.2" y="65" class="mono">1,007 ms</text>
       <text x="92" y="95" text-anchor="end" class="sm">q, peach ×4</text>
-      <rect x="100" y="80" width="300" height="20" style="fill:none;stroke:var(--line);stroke-dasharray:3 3"/><text x="108" y="95" class="sm">not run</text>
+      <rect x="100" y="80" width="114.4" height="20" style="fill:var(--s0)"/>
+      <text x="220.4" y="95" class="mono">806 ms</text>
       <text x="92" y="125" text-anchor="end" class="sm">GPU</text>
       <rect x="100" y="110" width="83.7" height="20" style="fill:var(--sig)"/>
       <text x="189.7" y="125" class="mono">248 ms</text>
-      <text x="0" y="176" class="sm">GPU ≈ 4 Mac cores · 5× faster at 512 factors × 10⁵ draws</text>
+      <text x="0" y="176" class="sm">GPU ≈ 4 Mac cores · peach 31% of ideal</text>
       </g>
       <g transform="translate(20,200)">
       <text x="0" y="16" class="lbl"><tspan style="font-weight:600">III · xVA exposure</tspan></text><text x="0" y="33" class="sm">10⁶ paths, three netting sets</text>
@@ -1843,14 +1846,15 @@ q)\t g:.gp.sb[c;hx;42;1000000;.path.n;20]               <span class="c">/ the ca
       <line x1="400.0" y1="44" x2="400.0" y2="140" stroke="currentColor" stroke-opacity=".15"/>
       <text x="400.0" y="154" text-anchor="middle" class="sm">1000 s</text>
       <text x="92" y="65" text-anchor="end" class="sm">q, 1 thread</text>
-      <rect x="100" y="50" width="181.3" height="20" style="fill:var(--s0)"/>
-      <text x="287.3" y="65" class="mono">≈ 10.5 s ×</text>
+      <rect x="100" y="50" width="181.5" height="20" style="fill:var(--s0)"/>
+      <text x="287.5" y="65" class="mono">≈ 10.6 s ×</text>
       <text x="92" y="95" text-anchor="end" class="sm">q, peach ×4</text>
-      <rect x="100" y="80" width="300" height="20" style="fill:none;stroke:var(--line);stroke-dasharray:3 3"/><text x="108" y="95" class="sm">not run</text>
+      <rect x="100" y="80" width="165.8" height="20" style="fill:var(--s0)"/>
+      <text x="271.8" y="95" class="mono">5.8 s</text>
       <text x="92" y="125" text-anchor="end" class="sm">GPU</text>
       <rect x="100" y="110" width="113.5" height="20" style="fill:var(--sig)"/>
       <text x="219.5" y="125" class="mono">0.78 s</text>
-      <text x="0" y="176" class="sm">GPU ≈ 13 Mac cores · at 2,000 paths q wins: 21 ms to 871</text>
+      <text x="0" y="176" class="sm">GPU ≈ 14 Mac cores · peach 46% of ideal</text>
       </g>
       <g transform="translate(520,200)">
       <text x="0" y="16" class="lbl"><tspan style="font-weight:600">IV · Path bootstrap</tspan></text><text x="0" y="33" class="sm">10⁶ lives × 7,560 days</text>
@@ -1878,7 +1882,7 @@ q)\t g:.gp.sb[c;hx;42;1000000;.path.n;20]               <span class="c">/ the ca
       <text x="0" y="176" class="sm">GPU ≈ 250 Mac cores · peach 84% of ideal</text>
       </g>
     </svg></div>
-    <figcaption><b>Figure 8 · Three ways to run each task.</b> Wall time on a log scale at a desk's size, the GPU's including the round trip from Toronto. A Mac core is worth far more than a GPU core, so the fair currency is Mac cores: the GPU did the work of about 4.6 of them on Part I, 4 on Part II, 13 on Part III and 250 on Part IV. The more arithmetic per byte sent, the bigger the number, which is the rule of the introduction measured. × scaled from 2,000 measured.</figcaption>
+    <figcaption><b>Figure 8 · Three ways to run each task.</b> Wall time on a log scale at a desk's size, the GPU's including the round trip from Toronto. A Mac core is worth far more than a GPU core, so the fair currency is Mac cores: the GPU did the work of about 4.6 of them on Part I, 4 on Part II, 14 on Part III and 250 on Part IV. Against <code>peach</code> on four threads the card is 1.6, 3.2, 7.5 and 74 times faster. The more arithmetic per byte sent, the bigger the number: the rule of the introduction, measured. × scaled from a smaller run.</figcaption>
   </figure>
 </section>
 
