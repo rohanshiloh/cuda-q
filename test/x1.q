@@ -15,9 +15,9 @@ show .xva.NS!{[Q;G;f;ns] max each abs (f#Q ns)-f#G ns}[Q;G;f] each .xva.NS
 -1 "CVA, q then GPU:"; show flip `q`gpu!(.gx.cva Q;.gx.cva G)
 -1 "X2: Philox paths on the card; CVA and peak PFE per netting set, ms";
 x2:{[c;N] a:.gv.ms[.gx.prof;(c;N;17)]; t:a 0; P:a 1;
-  `N`ms`cvaACME`cvaBOREAL`cvaCORVO`pfeACME`pfeBOREAL`pfeCORVO!(N;t),(value .gx.cva P),max each P[.xva.NS;`PFE]}[c] each 2000 20000 200000 1000000;
+  `N`ms`cvaACME`cvaBOREAL`cvaCORVO`pfeACME`pfeBOREAL`pfeCORVO!(N;t),(.gx.cva P),max each P[.xva.NS;`PFE]}[c] each 2000 20000 200000 1000000;
 show x2
 -1 "standard error of one run's CVA: its spread over 20 seeds, at 20,000 and 1,000,000 paths:";
-se:{[c;N] C:{[c;N;s] value .gx.cva .gx.prof[c;N;s]}[c;N] each 100+til 20; `N`ACME`BOREAL`CORVO!N,dev each flip C}[c] each 20000 1000000;
+se:{[c;N] C:{[c;N;s] .gx.cva .gx.prof[c;N;s]}[c;N] each 100+til 20; `N`ACME`BOREAL`CORVO!N,dev each flip C}[c] each 20000 1000000;
 show se
 -1 "q's 2,000 paths, ms, for the timing row: ",string tq;
