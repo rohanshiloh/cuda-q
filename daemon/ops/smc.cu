@@ -6,21 +6,23 @@
 // steps targeting p(x_{t-1} | x_{t-2}, y_{t-1}): resample-move.
 //
 //   smc.init S N seed          S slots of N particles (N <= 1024, one thread a particle)
-//   smc.par  mu phi sig tau k  the model, and the move's step and count
+//   smc.par  mu phi sig tau k [mode [qs]]   the model, the move's step and count; mode 0 resample-move (default),
+//                              1 warm MH: no resampling, each particle a chain taking k MH steps on x_t (Lab A4);
+//                              qs 1 adds the weighted 5%, 50% and 95% quantiles of x_t to every tick
 //   smc.tick ix y [Z U]        one observation for each slot in ix; Z (count ix × N) and U (count ix)
 //                              replace Philox with q's own draws, for Lab A1 (moves are then off)
-//                              -> vol ess acc ll dll, one of each per slot
-//   smc.cloud s                -> X W of slot s, for checks and checkpoints
+//                              -> vol ess acc ll dll q05 q50 q95, one of each per slot (quantiles NaN unless qs)
+//   smc.cloud s                -> X W A XM of slot s: particles, weights, last tick's ancestors and moved parents
 #include "../cudad.h"
 #include <curand_kernel.h>
 
 namespace {
-struct Par { double mu = -1, phi = 0.97, sig = 0.15, tau = 0.3; int k = 0; };
+struct Par { double mu = -1, phi = 0.97, sig = 0.15, tau = 0.3; int k = 0, mode = 0, qs = 0; };
 struct Smc {
   int S = 0, N = 0; unsigned long long seed = 0; Par p;
-  double *X = nullptr, *XM = nullptr, *W = nullptr, *LL = nullptr, *YP = nullptr; unsigned long long* T = nullptr;
-  void release() { cudaFree(X); cudaFree(XM); cudaFree(W); cudaFree(LL); cudaFree(YP); cudaFree(T);
-    X = XM = W = LL = YP = nullptr; T = nullptr; S = N = 0; }
+  double *X = nullptr, *XM = nullptr, *W = nullptr, *LL = nullptr, *YP = nullptr; unsigned long long* T = nullptr; int* A = nullptr;
+  void release() { cudaFree(X); cudaFree(XM); cudaFree(W); cudaFree(LL); cudaFree(YP); cudaFree(T); cudaFree(A);
+    X = XM = W = LL = YP = nullptr; T = nullptr; A = nullptr; S = N = 0; }
 } G;
 
 __device__ double lw(double y, double x) { return -0.5 * (x + y * y * exp(-x)); }
@@ -33,7 +35,7 @@ __device__ double lpi(const Par& p, double y, double x, double xm, bool first) {
 }
 
 __global__ void tick(Par p, int N, const int* ix, const double* y, const double* Zq, const double* Uq,
-                     double* X, double* XM, double* W, double* LL, double* YP, unsigned long long* T,
+                     double* X, double* XM, double* W, double* LL, double* YP, unsigned long long* T, int* A,
                      double* out, int nb, unsigned long long seed) {
   extern __shared__ double sh[];
   double *xs = sh, *ms = sh + N, *cs = sh + 2 * N;
@@ -46,11 +48,22 @@ __global__ void tick(Par p, int N, const int* ix, const double* y, const double*
   curandStatePhilox4_32_10_t r;
   if (!q) curand_init(seed, (unsigned long long)s * N + i, t * (2ull + 2ull * p.k), &r);
   double z = q ? Zq[(size_t)b * N + i] : curand_normal_double(&r);
-  double x, xm = 0; int acc = 0;
+  double x, xm = 0; int acc = 0, anc = i;
   if (i == 0) accs = 0;
+  bool warm = p.mode == 1 && !q;
 
   if (t == 0) {
     x = p.mu + z * p.sig / sqrt(1 - p.phi * p.phi);   // .svb.init
+    if (warm) { double lp = lpi(p, y[b], x, 0, true);   // warm MH: the chain starts at y_1's posterior under the stationary prior
+      for (int j = 0; j < p.k; j++) { double x1 = x + p.tau * curand_normal_double(&r), l1 = lpi(p, y[b], x1, 0, true);
+        if (log(curand_uniform_double(&r)) < l1 - lp) { x = x1; lp = l1; acc++; } } }
+  } else if (warm) {
+    // warm MH: no resampling. Each particle is a chain: step from its own x_{t-1}, then k MH steps on x_t
+    // targeting p(x_t | x_{t-1}, y_t). Every chain weighs the same.
+    double xa = X[o]; x = p.mu + p.phi * (xa - p.mu) + p.sig * z; double lp = lpi(p, y[b], x, xa, false);
+    for (int j = 0; j < p.k; j++) { double x1 = x + p.tau * curand_normal_double(&r), l1 = lpi(p, y[b], x1, xa, false);
+      if (log(curand_uniform_double(&r)) < l1 - lp) { x = x1; lp = l1; acc++; } }
+    xm = xa;
   } else {
     // resample by the previous weights: q's syst, c binr (last c)*(u+til n)%n, c the running sum
     xs[i] = X[o]; ms[i] = XM[o]; cs[i] = W[o];
@@ -60,7 +73,7 @@ __global__ void tick(Par p, int N, const int* ix, const double* y, const double*
     __syncthreads();
     double tgt = cs[N - 1] * (u0 + i) / N; int lo = 0, hi = N - 1;
     while (lo < hi) { int md = (lo + hi) >> 1; if (cs[md] < tgt) lo = md + 1; else hi = md; }   // first c >= tgt
-    double xa = xs[lo], ma = ms[lo];
+    double xa = xs[lo], ma = ms[lo]; anc = lo;
     __syncthreads();                                     // xs, ms and cs are reused below
     // resample-move: k MH steps on x_{t-1}, given its parent and y_{t-1}
     if (!q && p.k > 0) {
@@ -74,7 +87,7 @@ __global__ void tick(Par p, int N, const int* ix, const double* y, const double*
     x = p.mu + p.phi * (xa - p.mu) + p.sig * z;       // .svb.prop
   }
   // weigh, stably: l - max l, as .pf.step
-  double l = lw(y[b], x);
+  double l = warm ? 0.0 : lw(y[b], x);
   xs[i] = l; __syncthreads();
   if (i == 0) { double m = xs[0]; for (int j = 1; j < N; j++) m = fmax(m, xs[j]); red[0] = m; }
   __syncthreads();
@@ -87,11 +100,24 @@ __global__ void tick(Par p, int N, const int* ix, const double* y, const double*
     LL[s] = (t == 0 ? 0.0 : LL[s]) + dll; YP[s] = y[b]; T[s] = t + 1;
     out[0 * nb + b] = sv / sw;                           // posterior mean of exp(h/2), the volatility
     out[1 * nb + b] = sw * sw / sw2;                     // effective number of particles
-    out[2 * nb + b] = (t > 0 && p.k > 0 && !q) ? (double)accs / ((double)N * p.k) : 0.0;
+    out[2 * nb + b] = ((t > 0 || warm) && p.k > 0 && !q) ? (double)accs / ((double)N * p.k) : 0.0;
     out[3 * nb + b] = LL[s];                             // log p(y_1..t), running
     out[4 * nb + b] = dll;                               // log p(y_t | y_1..t-1)
   }
-  X[o] = x; XM[o] = xm; W[o] = w;
+  if (p.qs) {                                            // weighted quantiles of x_t, as .pf.wq: sort, run the weights, binr
+    __syncthreads(); xs[i] = x; cs[i] = w; __syncthreads();
+    if (i == 0) {
+      for (int g = N / 2; g > 0; g /= 2) for (int a = g; a < N; a++) {   // shell sort of (x, w) by x
+        double kx = xs[a], kw = cs[a]; int c = a; while (c >= g && xs[c - g] > kx) { xs[c] = xs[c - g]; cs[c] = cs[c - g]; c -= g; }
+        xs[c] = kx; cs[c] = kw; }
+      for (int j = 1; j < N; j++) cs[j] += cs[j - 1];
+      const double qq[3] = { .05, .5, .95 };
+      for (int h = 0; h < 3; h++) { double tg = qq[h] * cs[N - 1]; int lo = 0, hi = N - 1;
+        while (lo < hi) { int md = (lo + hi) >> 1; if (cs[md] < tg) lo = md + 1; else hi = md; }
+        out[(5 + h) * nb + b] = xs[lo]; }
+    }
+  } else if (i == 0) { out[5 * nb + b] = out[6 * nb + b] = out[7 * nb + b] = nan(""); }
+  X[o] = x; XM[o] = xm; W[o] = w; A[o] = anc;
 }
 }  // namespace
 
@@ -102,16 +128,17 @@ void smc_init(Ctx&, std::vector<Arg>& in, std::vector<Res>& out) {
   G.release(); G.S = (int)S; G.N = (int)N; G.seed = (unsigned long long)in[2].v.j;
   size_t n = (size_t)S * N * 8;
   CK(cudaMalloc(&G.X, n)); CK(cudaMalloc(&G.XM, n)); CK(cudaMalloc(&G.W, n));
-  CK(cudaMalloc(&G.LL, S * 8)); CK(cudaMalloc(&G.YP, S * 8)); CK(cudaMalloc(&G.T, S * 8));
+  CK(cudaMalloc(&G.LL, S * 8)); CK(cudaMalloc(&G.YP, S * 8)); CK(cudaMalloc(&G.T, S * 8)); CK(cudaMalloc(&G.A, n / 2));
   CK(cudaMemset(G.T, 0, S * 8)); CK(cudaMemset(G.LL, 0, S * 8));
   out.push_back(res_atom_j(S * N));
 }
 
 void smc_par(Ctx&, std::vector<Arg>& in, std::vector<Res>&) {
-  need(in.size() == 1 && in[0].t == T_F && in[0].rank == 1 && in[0].r == 5, "smc.par takes mu phi sig tau k");
-  double h[5]; CK(cudaMemcpy(h, in[0].dev, 40, cudaMemcpyDeviceToHost));
+  need(in.size() == 1 && in[0].t == T_F && in[0].rank == 1 && in[0].r >= 5 && in[0].r <= 7, "smc.par takes mu phi sig tau k [mode [qs]]");
+  double h[7] = { 0, 0, 0, 0, 0, 0, 0 }; CK(cudaMemcpy(h, in[0].dev, in[0].r * 8, cudaMemcpyDeviceToHost));
   need(h[2] > 0 && fabs(h[1]) < 1 && h[3] > 0 && h[4] >= 0 && h[4] <= 100, "smc.par: sig > 0, |phi| < 1, tau > 0, 0 <= k <= 100");
-  G.p.mu = h[0]; G.p.phi = h[1]; G.p.sig = h[2]; G.p.tau = h[3]; G.p.k = (int)h[4];
+  need((h[5] == 0 || h[5] == 1) && (h[6] == 0 || h[6] == 1), "smc.par: mode is 0 or 1, qs 0 or 1");
+  G.p.mu = h[0]; G.p.phi = h[1]; G.p.sig = h[2]; G.p.tau = h[3]; G.p.k = (int)h[4]; G.p.mode = (int)h[5]; G.p.qs = (int)h[6];
 }
 
 void smc_tick(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
@@ -126,11 +153,11 @@ void smc_tick(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
     need(in[2].t == T_F && in[2].count() == (size_t)nb * G.N && in[3].t == T_F && in[3].count() == (size_t)nb,
          "smc.tick: Z must be count ix × N floats, U count ix floats");
     Z = in[2].F(); U = in[3].F(); }
-  double* d; CK(cudaMalloc(&d, (size_t)5 * nb * 8));
+  double* d; CK(cudaMalloc(&d, (size_t)8 * nb * 8));
   tick<<<nb, G.N, 3 * G.N * sizeof(double), cx.stream>>>(G.p, G.N, (const int*)in[0].dev, in[1].F(), Z, U,
-                                                         G.X, G.XM, G.W, G.LL, G.YP, G.T, d, nb, G.seed);
+                                                         G.X, G.XM, G.W, G.LL, G.YP, G.T, G.A, d, nb, G.seed);
   CK(cudaGetLastError());
-  for (int j = 0; j < 5; j++) out.push_back(res_dev(T_F, 1, (uint32_t)nb, 0, d + (size_t)j * nb, cx.stream));
+  for (int j = 0; j < 8; j++) out.push_back(res_dev(T_F, 1, (uint32_t)nb, 0, d + (size_t)j * nb, cx.stream));
   cudaFree(d);
 }
 
@@ -140,4 +167,6 @@ void smc_cloud(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
   long long s = in[0].v.j; need(s >= 0 && s < G.S, "smc.cloud: slot out of range");
   out.push_back(res_dev(T_F, 1, (uint32_t)G.N, 0, G.X + (size_t)s * G.N, cx.stream));
   out.push_back(res_dev(T_F, 1, (uint32_t)G.N, 0, G.W + (size_t)s * G.N, cx.stream));
+  out.push_back(res_dev(T_I, 1, (uint32_t)G.N, 0, G.A + (size_t)s * G.N, cx.stream));
+  out.push_back(res_dev(T_F, 1, (uint32_t)G.N, 0, G.XM + (size_t)s * G.N, cx.stream));
 }

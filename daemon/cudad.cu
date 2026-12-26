@@ -7,8 +7,13 @@
 #include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <chrono>
 
 static void op_ops(Ctx&, std::vector<Arg>&, std::vector<Res>&);
+static void op_time(Ctx&, std::vector<Arg>&, std::vector<Res>&);
+// Lab D1: the previous request's time inside cudad, in ms: reading its arguments (the upload, and H->D),
+// running the op (the kernel, and D->H for results), writing the reply. time itself does not overwrite it.
+static double LAST[3] = { 0, 0, 0 };
 
 static Op OPS[] = {
   {"ops", op_ops}, {"put", op_put}, {"get", op_get}, {"free", op_free},        // the connector
@@ -17,6 +22,7 @@ static Op OPS[] = {
   {"path.lives", path_lives},                                                 // IV
   {"var.mc", var_mc},                                                         // II
   {"xva.prof", xva_prof},                                                     // III
+  {"time", op_time},                                                          // D1
 };
 static const size_t NOPS = sizeof OPS / sizeof OPS[0];
 
@@ -71,22 +77,32 @@ static void write_err(int fd, const std::string& m) {
   wr(fd, b.data(), b.size());
 }
 
+static void op_time(Ctx&, std::vector<Arg>&, std::vector<Res>& out) {
+  Res r; r.t = T_F; r.rank = 1; r.r = 3; r.host.resize(24); memcpy(r.host.data(), LAST, 24); out.push_back(std::move(r));
+}
+static double ms(std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) {
+  return std::chrono::duration<double, std::milli>(b - a).count(); }
+
 static void serve(Ctx& cx, int fd) {
   uint32_t h[2];
   while (rd(fd, h, 8) == 0) {
+    auto t0 = std::chrono::steady_clock::now(), t1 = t0, t2 = t0;
     std::vector<Arg> in; std::vector<Res> out; std::string err;
     try {
       for (uint32_t i = 0; i < h[1]; i++) {
         try { read_arg(cx, fd, in); }
         catch (OpError& e) { if (err.empty()) err = e.what(); }     // keep reading: the request must be drained
       }
+      t1 = std::chrono::steady_clock::now();
       if (err.empty()) {
         if (h[0] >= NOPS) err = "no such op";
         else { try { OPS[h[0]].f(cx, in, out); } catch (OpError& e) { err = std::string(OPS[h[0]].name) + ": " + e.what(); } }
       }
     } catch (std::runtime_error&) { for (auto& a : in) if (a.owned) cudaFree(a.dev); return; }   // the client went away
+    CK(cudaStreamSynchronize(cx.stream)); t2 = std::chrono::steady_clock::now();
     for (auto& a : in) if (a.owned) cudaFree(a.dev);                // handles stay
     if (err.empty()) write_results(fd, out); else write_err(fd, err);
+    if (h[0] < NOPS && OPS[h[0]].f != op_time) { LAST[0] = ms(t0, t1); LAST[1] = ms(t1, t2); LAST[2] = ms(t2, std::chrono::steady_clock::now()); }
   }
 }
 
