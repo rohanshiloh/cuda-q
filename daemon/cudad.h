@@ -61,3 +61,9 @@ void op_free(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void op_normals(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void op_mmu(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void op_chol(Ctx&, std::vector<Arg>&, std::vector<Res>&);
+
+// Part I, daemon/ops/smc.cu
+void smc_init(Ctx&, std::vector<Arg>&, std::vector<Res>&);
+void smc_par(Ctx&, std::vector<Arg>&, std::vector<Res>&);
+void smc_tick(Ctx&, std::vector<Arg>&, std::vector<Res>&);
+void smc_cloud(Ctx&, std::vector<Arg>&, std::vector<Res>&);

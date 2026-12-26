@@ -10,8 +10,8 @@ linux: c/k.h
 c/k.h:
 	cp ../port-opt-stack/c/k.h c/k.h
 pod: daemon/cudad
-daemon/cudad: daemon/cudad.cu daemon/cudad.h daemon/ops/core.cu
-	nvcc $(NVFLAGS) -o $@ daemon/cudad.cu daemon/ops/core.cu -lcublas -lcusolver -lcurand
+daemon/cudad: daemon/cudad.cu daemon/cudad.h daemon/ops/core.cu daemon/ops/smc.cu
+	nvcc $(NVFLAGS) -o $@ daemon/cudad.cu daemon/ops/core.cu daemon/ops/smc.cu -lcublas -lcusolver -lcurand
 wire: test/wire.c
 	cc -O2 -o test/wire test/wire.c -lm
 clean:
