@@ -6,3 +6,4 @@
 .gs.step :{[c;ix;y] flip .gs.cols!.cu.call[c;`smc.tick;("i"$ix;"f"$y)]}    / one observation a slot, Philox draws
 .gs.stepz:{[c;ix;y;Z;U] flip .gs.cols!.cu.call[c;`smc.tick;("i"$ix;"f"$y;"f"$raze Z;"f"$U)]}   / q's draws: Lab A1
 .gs.cloud:{[c;s] `X`W`A`XM!.cu.call[c;`smc.cloud;enlist "j"$s]}            / particles, weights, last ancestors, moved parents
+.gs.batch:{[c;ix;y] flip .gs.cols!.cu.call[c;`smc.batch;("i"$ix;"f"$y)]}   / a batch, repeats allowed: one round trip

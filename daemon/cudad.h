@@ -75,3 +75,4 @@ void var_mc(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void xva_prof(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 // Part V, daemon/ops/pre.cu
 void pre_cost(Ctx&, std::vector<Arg>&, std::vector<Res>&);
+void smc_batch(Ctx&, std::vector<Arg>&, std::vector<Res>&);   // I, live

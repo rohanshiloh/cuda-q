@@ -13,6 +13,9 @@
 //                              replace Philox with q's own draws, for Lab A1 (moves are then off)
 //                              -> vol ess acc ll dll q05 q50 q95, one of each per slot (quantiles NaN unless qs)
 //   smc.cloud s                -> X W A XM of slot s: particles, weights, last tick's ancestors and moved parents
+//   smc.batch ix y             a tickerplant batch: a slot may appear many times. Split on the pod into rounds, the
+//                              k-th print of each slot in round k, run in order; one network round trip for the lot.
+//                              -> the same eight columns, one row per print, in the order given
 #include "../cudad.h"
 #include <curand_kernel.h>
 
@@ -169,4 +172,34 @@ void smc_cloud(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
   out.push_back(res_dev(T_F, 1, (uint32_t)G.N, 0, G.W + (size_t)s * G.N, cx.stream));
   out.push_back(res_dev(T_I, 1, (uint32_t)G.N, 0, G.A + (size_t)s * G.N, cx.stream));
   out.push_back(res_dev(T_F, 1, (uint32_t)G.N, 0, G.XM + (size_t)s * G.N, cx.stream));
+}
+
+void smc_batch(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
+  need(G.N, "smc.batch: call smc.init first");
+  need(in.size() == 2 && in[0].t == T_I && in[1].t == T_F && in[0].count() == in[1].count() && in[0].count() > 0, "smc.batch takes ix (ints);y, of one length");
+  int n = (int)in[0].count();
+  std::vector<int> hix(n); std::vector<double> hy(n);
+  CK(cudaMemcpy(hix.data(), in[0].dev, (size_t)n * 4, cudaMemcpyDeviceToHost));
+  CK(cudaMemcpy(hy.data(), in[1].dev, (size_t)n * 8, cudaMemcpyDeviceToHost));
+  std::vector<int> seen(G.S, 0), round(n); int R = 0;
+  for (int i = 0; i < n; i++) { need(hix[i] >= 0 && hix[i] < G.S, "smc.batch: slot out of range"); round[i] = seen[hix[i]]++; if (round[i] + 1 > R) R = round[i] + 1; }
+  std::vector<double> res((size_t)8 * n);
+  int *dix; double *dy, *d; CK(cudaMalloc(&dix, (size_t)n * 4)); CK(cudaMalloc(&dy, (size_t)n * 8)); CK(cudaMalloc(&d, (size_t)8 * n * 8));
+  std::vector<double> part((size_t)8 * n);
+  for (int r = 0; r < R; r++) {                                   // round r: every slot's r-th print, in arrival order
+    std::vector<int> ri, pos; std::vector<double> ry;
+    for (int i = 0; i < n; i++) if (round[i] == r) { ri.push_back(hix[i]); ry.push_back(hy[i]); pos.push_back(i); }
+    int nb = (int)ri.size();
+    CK(cudaMemcpyAsync(dix, ri.data(), (size_t)nb * 4, cudaMemcpyHostToDevice, cx.stream));
+    CK(cudaMemcpyAsync(dy, ry.data(), (size_t)nb * 8, cudaMemcpyHostToDevice, cx.stream));
+    tick<<<nb, G.N, 3 * G.N * sizeof(double), cx.stream>>>(G.p, G.N, dix, dy, nullptr, nullptr,
+                                                           G.X, G.XM, G.W, G.LL, G.YP, G.T, G.A, d, nb, G.seed);
+    CK(cudaGetLastError());
+    CK(cudaMemcpyAsync(part.data(), d, (size_t)8 * nb * 8, cudaMemcpyDeviceToHost, cx.stream));
+    CK(cudaStreamSynchronize(cx.stream));
+    for (int j = 0; j < 8; j++) for (int b = 0; b < nb; b++) res[(size_t)j * n + pos[b]] = part[(size_t)j * nb + b];
+  }
+  cudaFree(dix); cudaFree(dy); cudaFree(d);
+  for (int j = 0; j < 8; j++) { Res x; x.t = T_F; x.rank = 1; x.r = (uint32_t)n; x.host.resize((size_t)n * 8);
+    memcpy(x.host.data(), res.data() + (size_t)j * n, (size_t)n * 8); out.push_back(std::move(x)); }
 }
