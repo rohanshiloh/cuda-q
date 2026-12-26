@@ -71,7 +71,7 @@ figcaption{font-size:12.5px;color:var(--muted);max-width:90ch}
 .where{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
 .where .tag{text-transform:none;letter-spacing:0;padding:1px 6px}
 .notice{font-size:13px;color:var(--fg);border-left:2px solid var(--ok);padding-left:10px}
-.lab>.notice.wide{grid-column:1/-1;margin:0}
+.lab>.wide{grid-column:1/-1;margin:0}
 .warn{font-size:13px;color:var(--fg);border-left:2px solid var(--sig);padding-left:10px}
 ol.seq{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;color:var(--fg);font-size:13px}
 ol.seq li::marker{font-family:var(--mono);color:var(--accent);font-size:11px}
@@ -285,7 +285,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
 <p class="abstract">Four of the papers in this series shrink a loop to fit one core: 500 particles a symbol in the live filter, eight factors in Monte Carlo VaR, 2,000 paths in the xVA exposure engine, 2,000 lives in the path bootstrap. Each has a map-reduce shape: map one calculation over particles, draws, paths or lives onto cores on the GPU and then reduce to a quantile, a mean or a weight. This document builds one connector that serves all four. q stays on a Mac, where its licence lives, and loads a small compiled library with <code>2:</code>; the library sends typed vectors down an SSH tunnel to a daemon on a rented NVIDIA card. The daemon keeps a table of operations, each a kernel with a name, and a table of handles, buffers that stay in GPU memory between calls. A new task is a new kernel and one line of q; the wire, the daemon and the tests do not change. Four building blocks come first (random normals, matrix products, batched Cholesky, handles), then the four tasks, each checked against the pure-q code it replaces. KX's GPU module does none of this: it accelerates qSQL on a GPU in q's own machine. One rule decides whether any of it is worth doing: a GPU at the end of a wire pays only when a job computes a great deal for every byte it sends. Three of the four tasks do outright, and VaR does once its pricing moves to the card; a billion-row as-of join does not, and is the counterexample. And every task is timed against the honest alternative, q's own <code>peach</code> across the Mac's cores.</p>
 
 <nav class="toc" id="contents" aria-label="Contents">
-  <div><h4><a href="#intro">Why a GPU Behind q</a></h4><ol><li><a href="#intro-four"><span class="tn">1</span>Four Loops, Shrunk to Fit</a></li><li><a href="#intro-rule"><span class="tn">2</span>The Rule: Compute per Byte</a></li><li><a href="#intro-kx"><span class="tn">3</span>Where KX Stops</a></li><li><a href="#licence"><span class="tn">4</span>q Stays Home</a></li><li><a href="#status"><span class="tn">5</span>What Is Measured</a></li></ol></div>
+  <div><h4><a href="#intro">Why a GPU Behind q</a></h4><ol><li><a href="#intro-four"><span class="tn">1</span>Five Loops, Shrunk to Fit</a></li><li><a href="#intro-rule"><span class="tn">2</span>The Rule: Compute per Byte</a></li><li><a href="#intro-kx"><span class="tn">3</span>Where KX Stops</a></li><li><a href="#licence"><span class="tn">4</span>q Stays Home</a></li><li><a href="#status"><span class="tn">5</span>What Is Measured</a></li></ol></div>
   <div><h4><a href="#glossary">The Vocabulary</a></h4><ol><li><a href="#glossary"><span class="tn">·</span>26 terms, one page</a></li></ol></div>
   <div><h4><a href="#overview">How It Fits Together</a></h4><ol><li><a href="#arch"><span class="tn">◇</span>Two Machines, One Tunnel</a></li><li><a href="#ov-ops"><span class="tn">◇</span>The Op Table</a></li><li><a href="#ov-handles"><span class="tn">◇</span>Handles: State on the Card</a></li><li><a href="#ov-wire"><span class="tn">◇</span>The Wire</a></li></ol></div>
   <div><h4><a href="#source">The Connector</a></h4><ol><li><a href="#src-tree">The Tree</a></li><li><a href="#src-cuq">cu.q</a></li><li><a href="#src-c">c/cu.c</a></li><li><a href="#src-d">daemon/cudad.cu</a></li><li><a href="#src-add">Adding an Op</a></li></ol></div>
@@ -295,6 +295,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   <div class="toc-labs"><h4><a href="#part2">II · Monte Carlo VaR</a></h4><ol><li><a href="#part2"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-v1"><span class="tn">V1</span>q's Normals, q's Strips</a></li><li><a href="#lab-v2"><span class="tn">V2</span>The Crossover</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#part3">III · Exposure Paths</a></h4><ol><li><a href="#part3"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-x1"><span class="tn">X1</span>The Same 2,000 Paths</a></li><li><a href="#lab-x2"><span class="tn">X2</span>A Million Paths</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#part4">IV · A Million Lives</a></h4><ol><li><a href="#part4"><span class="tn">≡</span>What Moves</a></li><li><a href="#lab-p1"><span class="tn">P1</span>The Same Lives</a></li><li><a href="#lab-p2"><span class="tn">P2</span>When the Bands Settle</a></li><li><a href="#lab-p3"><span class="tn">P3</span>Four Bootstraps, a Million Each</a></li></ol></div>
+  <div class="toc-labs"><h4><a href="#part5">V · The Cost Before the Trade</a></h4><ol><li><a href="#part5"><span class="tn">≡</span>The Model</a></li><li><a href="#lab-t1"><span class="tn">T1</span>The Same Executions</a></li><li><a href="#lab-t2"><span class="tn">T2</span>Twenty-Five Schedules, a Million Paths</a></li><li><a href="#lab-t3"><span class="tn">T3</span>Against the Square-Root Law</a></li></ol></div>
   <div><h4><a href="#perf">Where the Time Goes</a></h4><ol><li><a href="#lab-d1"><span class="tn">D1</span>A Call, Taken Apart</a></li><li><a href="#lab-d2"><span class="tn">D2</span>4090 against A100</a></li><li><a href="#lab-d3"><span class="tn">D3</span>Against peach</a></li></ol></div>
   <div><h4><a href="#silicon">Choosing the Silicon</a></h4><ol><li><a href="#fp64"><span class="tn">·</span>Why FP64 Decides</a></li><li><a href="#fig-fp64"><span class="tn">·</span>The Cards</a></li><li><a href="#serverless"><span class="tn">·</span>Pod or Serverless</a></li></ol></div>
   <div class="toc-labs"><h4><a href="#peachq">q on the Pod: peachq</a></h4><ol><li><a href="#fig-peachq"><span class="tn">◇</span>Design B</a></li><li><a href="#lab-q1"><span class="tn">Q1</span>Does It Run the Papers?</a></li><li><a href="#lab-q2"><span class="tn">Q2</span>Behind the Mac&#39;s Tickerplant</a></li></ol></div>
@@ -313,7 +314,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   <p class="trilogy">A companion to three series. <b>MCMC Sampling with q/KDB+</b>, whose <a href="https://rohanshiloh.github.io/mcmc-particle/">Chapter Six</a> runs a particle filter behind a tickerplant; <b>Day, Life, Order, Path &amp; Cash</b>, whose <a href="https://rohanshiloh.github.io/var-agg/">VaR</a>, <a href="https://rohanshiloh.github.io/xva-ccr/xVA.html">xVA</a> and <a href="https://rohanshiloh.github.io/path-sequence-risk/">Path</a> papers simulate; and <b>The Weights Quartet</b>, whose Bayesian weights are thousands of small problems. This document gives all of them a way to reach a GPU without leaving q.</p>
   <p class="lead"><span class="mnote"><b>The idea.</b> Not a faster particle filter, or a faster VaR: a wire between q and a GPU that any of them can use, with state that stays on the card. Each task is then a kernel and a test.</span><b>The whole argument in one paragraph.</b> A GPU runs the same instructions on thousands of threads at once, each with its own data. Particles, paths, scenario draws and bootstrap lives are calculations of exactly that kind: one recipe, many independent inputs. What makes it awkward from q is everything around the arithmetic: q cannot run on the rented machine, so the GPU is a continent away, and anything sent there pays for the trip. So the connector is built on three decisions. Data that is used more than once stays on the card, named by a handle. Every task is an operation in a table, so the wire never changes. And every operation is tested against the q it replaces, on the same inputs, before anything is timed.</p>
 
-  <h3 id="intro-four"><span class="n">1</span>Four Loops, Shrunk to Fit</h3>
+  <h3 id="intro-four"><span class="n">1</span>Five Loops, Shrunk to Fit</h3>
   <p><span class="mnote"><b>Sized for one core.</b> None of these sizes is wrong for its paper: each was chosen so the q runs in seconds and the answer can be read. Each is also smaller than a desk would choose.</span>Each paper picked a size that one q thread could finish. <code>rt.q</code> keeps 500 particles a symbol. <code>.var.mc</code> draws normals for eight factors. <code>.xva.sim</code> runs 2,000 paths over twenty quarters. <code>.path.lives</code> deals thirty years out again 2,000 times. The PFE tail of 2,000 paths wobbles; a filter with 500 particles collapses in a volatility jump; the 1-in-20 drawdown of 2,000 lives is read from a hundred of them. All four would be better a hundred or a thousand times bigger, and all four are the same shape: independent copies of one calculation.</p>
   <div class="tbl"><table class="wide">
     <thead><tr><th>Paper</th><th>q today</th><th>Loop</th><th>Size</th><th>On the GPU</th></tr></thead>
@@ -322,6 +323,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
       <tr><td><a href="https://rohanshiloh.github.io/var-agg/">Risk VaR Pt I</a></td><td><code>.var.mc</code></td><td>draws × factors</td><td>8 factors</td><td>Part II: normals, Cholesky, mmu</td></tr>
       <tr><td><a href="https://rohanshiloh.github.io/xva-ccr/xVA.html">Risk xVA Pt II</a></td><td><code>.xva.sim</code>, <code>.xva.expo</code></td><td>paths × dates × trades</td><td>2,000 paths</td><td>Part III: paths and exposure</td></tr>
       <tr><td><a href="https://rohanshiloh.github.io/path-sequence-risk/">Risk Path Pt IV</a></td><td><code>.path.lives</code></td><td>lives × days</td><td>2,000 lives</td><td>Part IV: bootstraps and drawdowns</td></tr>
+      <tr><td><a href="https://rohanshiloh.github.io/exec-tca-stack/">TCA Anatomy of a Fill</a></td><td><code>.b.pretrade</code>, <code>costCurve</code></td><td>paths × ticks × schedules</td><td>one formula</td><td>Part V: the cost distribution, simulated</td></tr>
     </tbody></table></div>
 
   <h3 id="intro-rule"><span class="n">2</span>The Rule: Compute per Byte</h3>
@@ -337,6 +339,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
       <tr><td>II · VaR</td><td>an 8 × 8 covariance</td><td>the moves, n × k doubles: 64 MB at 10⁶ × 8. The one heavy return; pricing on the card would cut it to quantiles</td><td>millions of correlated draws</td><td><span class="chip no">fair</span></td></tr>
       <tr><td>III · xVA</td><td>a dozen parameters and eight trades</td><td>three profiles × 20 dates × 3 sets</td><td>a million paths, every trade revalued on each</td><td><span class="chip yes">good</span></td></tr>
       <tr><td>IV · bootstrap</td><td>60 kB of returns, once</td><td>four numbers a life, or their quantiles</td><td>a million lives × 7,560 days</td><td><span class="chip yes">good</span></td></tr>
+      <tr><td>V · pre-trade</td><td>a dozen parameters and 25 schedules</td><td>five numbers a schedule</td><td>a million paths × 300 ticks × 25</td><td><span class="chip yes">good</span></td></tr>
       <tr><td>Billion-row as-of join</td><td>tens of GB</td><td>a column per trade</td><td>one binary search per row</td><td><span class="chip no">wrong</span></td></tr>
     </tbody></table></div>
   <p>The fair comparison is also not q on one thread. q's <code>peach</code> spreads a function over secondary threads (<code>q -s 4</code>): the Mac this was written on has 14 cores, but KDB-X Community Edition allows at most four secondary threads, so four is the honest baseline. Every part below times three things: q on one thread, q with <code>peach</code> on the Mac, and the GPU call, round trip included. <a href="#lab-d3">D3</a> collects them. Where <code>peach</code> wins, the paper says so.</p>
@@ -351,7 +354,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
 
   <div id="status" class="shard-note">
     <div class="note-title">What Is Measured, and What Is Not</div>
-    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. Every part is built and measured: Part I passed A1, Part II V1 and V2, Part III X1 and X2, Part IV P1 to P3, all on RTX 4090 pods on 26 December 2026. peachq's first checks (Q1) are measured too. Still to run: Part I's live lab A5 and peachq's Q2, the two that stream from the Mac's tickerplant. All the source shown is the code that ran.</p>
+    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. Every part is built and measured: Part I passed A1 to A4, Part II V1 and V2, Part III X1 and X2, Part IV P1 to P3, Part V T1 to T3, all on RTX 4090 pods on 26 December 2026. peachq's first checks (Q1) are measured too. Still to run: Part I's live lab A5 and peachq's Q2, the two that stream from the Mac's tickerplant. All the source shown is the code that ran.</p>
   </div>
 
   <div class="fns"><ol>
@@ -1453,7 +1456,6 @@ if[count .z.x; .rg.h:hopen hsym `$.z.x 0; .rg.h(".u.sub";`trade;`)];</pre></div>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The test everything else rests on. <code>.gs.stepz</code> takes its normals and uniforms from q instead of Philox. With k = 0, feed it the same <code>Z</code> and <code>U</code> that <code>.pf.runz</code> uses on <code>.svb</code>, and compare the particles, ESS and log-likelihood after every tick.</p>
       <p class="notice"><b>Record:</b> the largest absolute difference in particles and in the running log-likelihood over 250 ticks. In double precision both should be near 10⁻¹², and the ancestor indices should agree everywhere except where a resampling point lands within rounding of a boundary.<sup class="fnr" id="fnr-9"><a href="#fn-9">11</a></sup></p>
-          <p class="notice"><b>Measured</b> (KDB-X 5.0 on the Mac, RTX 4090 pod in North Carolina, 26 Dec 2026, <code>test/a1.q</code>): after 250 ticks of 1,024 particles, q's log-likelihood is −13.758471198990954 and the GPU's −13.758471198990961. The running log-likelihood never differs by more than 1.6 × 10⁻¹⁴, the final particles by more than 1.6 × 10⁻¹⁵, and no particle took a different ancestor: not one differs by more than 10⁻⁹. The GPU filter is Chapter Six's filter.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre><span class="c">/ test/a1.q — the GPU against Chapter Six on identical randomness</span>
@@ -1469,6 +1471,7 @@ gpu:{[c;y;z;u] .gs.stepz[c;enlist 0i;enlist y;enlist 0f;z;u]}[c]'[y;Z;U]
 g:raze gpu                                  <span class="c">/ T one-row tables, one table</span>
 max abs cpu[;2] - sums g`dll                <span class="c">/ ~1e-12</span></pre></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (KDB-X 5.0 on the Mac, RTX 4090 pod in North Carolina, 26 Dec 2026, <code>test/a1.q</code>): after 250 ticks of 1,024 particles, q's log-likelihood is −13.758471198990954 and the GPU's −13.758471198990961. The running log-likelihood never differs by more than 1.6 × 10⁻¹⁴, the final particles by more than 1.6 × 10⁻¹⁵, and no particle took a different ancestor: not one differs by more than 10⁻⁹. The GPU filter is Chapter Six's filter.</p>
   </div>
 
   <div class="lab" id="lab-a2">
@@ -1477,7 +1480,6 @@ max abs cpu[;2] - sums g`dll                <span class="c">/ ~1e-12</span></pre
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The kernel's binary search must be q's <code>binr</code>: the first cumulative weight at least the target. The kernel now records each particle's ancestor, and <code>smc.cloud</code> returns it. Before each tick read the weights, run the tick on q's own normals and uniform, rebuild the ancestors with <code>.pf.syst</code>, and compare. Then check the counts: with systematic resampling, particle i is copied either ⌊N wᵢ⌋ or ⌈N wᵢ⌉ times, never anything else.</p>
       <p class="warn">An exclusive scan where an inclusive one was meant shifts every ancestor by one. It passes a "looks random" check and fails this one.</p>
-      <p class="notice"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): over 19 ticks every ancestor is <code>.pf.syst</code>'s, every count is the floor or the ceiling of N wᵢ, and the propagated particles match q's to 4.4 × 10⁻¹⁶.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)w:(.gs.cloud[c;0])`W                       <span class="c">/ the weights before the tick</span>
@@ -1487,6 +1489,7 @@ q)all a=(.gs.cloud[c;0])`A                  <span class="c">/ the kernel's ances
 q)n:count each group a; e:1024*w%sum w
 q)all (n&gt;=floor e key n)&amp;n&lt;=ceiling e key n</pre></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): over 19 ticks every ancestor is <code>.pf.syst</code>'s, every count is the floor or the ceiling of N wᵢ, and the propagated particles match q's to 4.4 × 10⁻¹⁶.</p>
   </div>
 
   <div class="lab" id="lab-a3">
@@ -1494,7 +1497,6 @@ q)all (n&gt;=floor e key n)&amp;n&lt;=ceiling e key n</pre></div>
       <h3><span class="n">A3</span>The Move Is Invariant</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>Run 64 independent filters on the same 250 ticks, once with k = 0 and once with k = 5, and compare the mean filtered volatility tick by tick in units of its standard error across the 64. If the move is right, the two agree up to noise, and far more of the resampled parents are distinct with the move. If the move's target forgot the transition term, the clouds collapse and the estimates drift.</p>
-      <p class="notice"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): the largest gap over 250 ticks is 2.6 standard errors, and no tick is beyond 3. Distinct parents: 790 to 970 of 1,024 without the move, 1,023 or 1,024 with it. Acceptance at k = 1: 0.63 at τ = 0.2, 0.50 at 0.3, 0.35 at 0.5; 0.44 sits near τ = 0.4.</p>
       <p class="warn"><b>What A3 caught.</b> The first run failed: a gap of 4 standard errors and 15 ticks beyond 3. Each tick restarted its Philox stream only 2 + 2k draws past the last, but a double normal takes up to four 32-bit draws, so ticks reused each other's randomness, more so the more moves. Each tick now skips 16 + 16k draws. A1 and A2 use q's draws and were never touched; this lab is the only one that could have seen it.</p>
     </div>
     <div class="cmds">
@@ -1504,6 +1506,7 @@ q)v0:(run[c;64;y;0;.3])[;`vol]; v5:(run[c;64;y;5;.3])[;`vol]
 q)max abs[(avg each v5)-avg each v0]%sqrt ((var each v0)+var each v5)%64
 <span class="c">2.5913245013769726</span></pre></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): the largest gap over 250 ticks is 2.6 standard errors, and no tick is beyond 3. Distinct parents: 790 to 970 of 1,024 without the move, 1,023 or 1,024 with it. Acceptance at k = 1: 0.63 at τ = 0.2, 0.50 at 0.3, 0.35 at 0.5; 0.44 sits near τ = 0.4.</p>
   </div>
 
   <div class="lab" id="lab-a4">
@@ -1512,13 +1515,13 @@ q)max abs[(avg each v5)-avg each v0]%sqrt ((var each v0)+var each v5)%64
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>Simulate a path whose log-variance jumps by 2 at tick 500. Run both samplers with the same arithmetic: N chains of k steps per tick against N particles with k moves per tick. Measure how many ticks each takes for its median to come within one posterior standard deviation of the truth, and how often the truth sits inside its 5–95% band over the following 100 ticks.</p>
       <p>Warm MH is a mode of the same kernel: no resampling, each particle a chain that steps from its own past and then takes k MH steps on the new state. The filter reports the weighted 5%, 50% and 95% quantiles of the state each tick.</p>
-      <p class="notice"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): resample-move catches up in 8 ticks at every k, warm MH in 28 or 29. Over the next 100 ticks the truth sits inside resample-move's 5–95% band 84–85% of the time, inside warm MH's 72%. More steps do not help warm MH: each chain explores only around its own past, and only resampling lets the cloud jump to where the data now point. The expectation of one or two ticks was too hopeful; eight is what a 13-sigma shock costs a filter whose model says shocks that size never happen.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
         <thead><tr><th>k</th><th>warm MH: ticks</th><th>RM: ticks</th><th>warm MH: cover</th><th>RM: cover</th></tr></thead>
         <tbody><tr><td>1</td><td>29</td><td>8</td><td>72%</td><td>84%</td></tr><tr><td>2</td><td>28</td><td>8</td><td>72%</td><td>85%</td></tr><tr><td>5</td><td>28</td><td>8</td><td>72%</td><td>84%</td></tr><tr><td>10</td><td>28</td><td>8</td><td>72%</td><td>85%</td></tr></tbody></table></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): resample-move catches up in 8 ticks at every k, warm MH in 28 or 29. Over the next 100 ticks the truth sits inside resample-move's 5–95% band 84–85% of the time, inside warm MH's 72%. More steps do not help warm MH: each chain explores only around its own past, and only resampling lets the cloud jump to where the data now point. The expectation of one or two ticks was too hopeful; eight is what a 13-sigma shock costs a filter whose model says shocks that size never happen.</p>
   </div>
 
 
@@ -1568,7 +1571,6 @@ cd ~/Code/cuda-q         &amp;&amp; q rg.q localhost:5011 -p 5014</pre></div>
       <h3><span class="n">V1</span>q's Normals, q's Strips</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The exact test. Feed the GPU path the same normals <code>.var.mc</code> draws, <code>.var.z[17;…]</code>, so the only difference is where the Cholesky and the product are computed. The moves must agree to rounding, and so must every strip and the firm VaR built from them.</p>
-      <p class="notice"><b>Measured</b> (RTX 4090, Iceland; KDB-X 5.0 Community Edition on the Mac in Toronto; 26 Dec 2026): over every position, model and draw the strips differ by at most 1.1 × 10⁻⁹ in currency, rounding in the product; the firm 99% VaR on the target models is 157,571.09363883443 both ways, every digit.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre><span class="c">/ test/v1.q — the GPU path with q's own normals</span>
@@ -1584,6 +1586,7 @@ a:.var.mc[.var.win[H;1];.var.win[I;1];n]
 b:.gv.mc[c;.var.win[H;1];.var.win[I;1];n;.var.z[17;n*k]]
 max abs raze (a`strip)-b`strip               <span class="c">/ rounding only</span></pre></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (RTX 4090, Iceland; KDB-X 5.0 Community Edition on the Mac in Toronto; 26 Dec 2026): over every position, model and draw the strips differ by at most 1.1 × 10⁻⁹ in currency, rounding in the product; the firm 99% VaR on the target models is 157,571.09363883443 both ways, every digit.</p>
   </div>
 
   <div class="lab" id="lab-v2">
@@ -1591,7 +1594,6 @@ max abs raze (a`strip)-b`strip               <span class="c">/ rounding only</sp
       <h3><span class="n">V2</span>The Crossover</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>V1 sends the moves back, and the moves are the heavy return: that is why the fit table calls VaR fair. V2 asks what happens when the pricing goes to the card too. <code>var.mc</code> takes a linear book over k factors (means, covariance, an exposure to each) and does every step on the card: the Cholesky factor, the normals, the whole k × n block of moves, the P&amp;L of every draw, the sort. Three numbers come back: VaR 99%, ES 97.5%, mean P&amp;L. The same book in q is <code>.var.chol</code>, <code>mmu</code> and <code>.var.var</code>. At eight factors and ten thousand draws the GPU should lose to the round trip; the table finds where the lines cross. The moves are kept whole on both sides, as a book with options would need them, even though a linear book could skip them.</p>
-      <p class="notice"><b>Measured</b> (26 Dec 2026): with q's normals both ways at 64 factors and 10,000 draws, VaR 1,521,888.2088077213 and ES 1,518,108.1874027885 agree to every digit, the mean P&amp;L to the last. In the table the card's time includes the round trip to Iceland, about 120 ms and noisy, which is why its small rows wander between 130 and 340 ms. The lines cross between 10⁵ and 10⁶ draws at 8 and 64 factors, and between 10⁴ and 10⁵ at 512, where the card is five times faster. q's normals are drawn before its clock starts; the card's are drawn on the clock. Under <code>peach</code> on four slices, the million draws at 64 factors took 806 ms against 1,007 on one thread, with the same VaR to every digit: q's <code>mmu</code> is already fast, and splitting it buys little. The card's 248 ms is three times <code>peach</code>.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
@@ -1603,6 +1605,7 @@ max abs raze (a`strip)-b`strip               <span class="c">/ rounding only</sp
 .gv.linq:{[m;C;w;Z] L:.var.chol C; X:m+L mmu (count[Z] div count m) cut Z; p:w mmu X;
   `VaR`ES`mean!(.var.var[.99;p];.var.es[.975;p];avg p)}</pre></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (26 Dec 2026): with q's normals both ways at 64 factors and 10,000 draws, VaR 1,521,888.2088077213 and ES 1,518,108.1874027885 agree to every digit, the mean P&amp;L to the last. In the table the card's time includes the round trip to Iceland, about 120 ms and noisy, which is why its small rows wander between 130 and 340 ms. The lines cross between 10⁵ and 10⁶ draws at 8 and 64 factors, and between 10⁴ and 10⁵ at 512, where the card is five times faster. q's normals are drawn before its clock starts; the card's are drawn on the clock. Under <code>peach</code> on four slices, the million draws at 64 factors took 806 ms against 1,007 on one thread, with the same VaR to every digit: q's <code>mmu</code> is already fast, and splitting it buys little. The card's 248 ms is three times <code>peach</code>.</p>
   </div>
 </section>
 
@@ -1622,7 +1625,6 @@ max abs raze (a`strip)-b`strip               <span class="c">/ rounding only</sp
       <h3><span class="n">X1</span>The Same 2,000 Paths</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>Send <code>xva.prof</code> the very normals <code>.xva.sim</code> uses for seed 17, 4.8 MB of them, and compare the five profiles, then CVA. EE and ENE must agree to rounding; PFE exactly where no two paths tie at the quantile.</p>
-      <p class="notice"><b>Measured</b> (RTX 4090, Iceland; KDB-X 5.0 Community Edition on the Mac in Toronto; 26 Dec 2026): the largest differences over the 20 dates are 2 × 10⁻⁷ in EE, ENE and their discounted forms and 3 × 10⁻⁵ in PFE, on exposures of millions: agreement to 10⁻¹³, rounding in the sums. CVA: ACME 30,879.5969129 both ways, BOREAL 23,366.7803682, CORVO 25,770.6798184, equal to eleven or twelve digits. q made the three profiles in 21 ms, vectorised across paths; the card took 871 ms, nearly all of it the 4.8 MB of normals going up. At the paper's size q wins outright. Plain q without the tape (<code>xq.q</code>) gives the tape's five profiles with a difference of exactly zero, and the same CVA to every digit, in 26 ms.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre><span class="c">/ test/x1.q — the paper's paths, then the paper's CVA from GPU profiles</span>
@@ -1635,6 +1637,7 @@ Q:.xva.NS!{[th;ns] .xva.prof[th;ns;.xva.CSA ns]}[th] each .xva.NS
 G:.gx.profz[c;Z]
 flip `q`gpu!(.gx.cva Q;.gx.cva G)</pre></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (RTX 4090, Iceland; KDB-X 5.0 Community Edition on the Mac in Toronto; 26 Dec 2026): the largest differences over the 20 dates are 2 × 10⁻⁷ in EE, ENE and their discounted forms and 3 × 10⁻⁵ in PFE, on exposures of millions: agreement to 10⁻¹³, rounding in the sums. CVA: ACME 30,879.5969129 both ways, BOREAL 23,366.7803682, CORVO 25,770.6798184, equal to eleven or twelve digits. q made the three profiles in 21 ms, vectorised across paths; the card took 871 ms, nearly all of it the 4.8 MB of normals going up. At the paper's size q wins outright. Plain q without the tape (<code>xq.q</code>) gives the tape's five profiles with a difference of exactly zero, and the same CVA to every digit, in 26 ms.</p>
   </div>
 
   <div class="lab" id="lab-x2">
@@ -1642,13 +1645,13 @@ flip `q`gpu!(.gx.cva Q;.gx.cva G)</pre></div>
       <h3><span class="n">X2</span>A Million Paths</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The reason for the part. With Philox normals on the card, run 2,000, 20,000, 200,000 and 1,000,000 paths and watch the PFE profile and CVA settle. At 2,000 paths the 97.5% quantile is read from the 50 worst; at a million, from 25,000.</p>
-      <p class="notice"><b>Measured</b> (26 Dec 2026, Philox on the card, seed 17): a million paths in 779 ms, round trip included. One run's CVA spreads by 241, 142 and 87 across 20 seeds at 20,000 paths and by 26, 23 and 13 at a million, for ACME, BOREAL and CORVO: the paper's 2,000-path CVA carries about ±2.5% of noise on ACME, a million paths about ±0.1%. ACME's peak PFE climbs from 5.62 to 5.84 million as the 97.5% tail fills in: at 2,000 paths it was read from 50 paths, and understated by 4%. In q, 100,000 paths took 1,057 ms on one thread and 640 ms under <code>peach</code>; a million under <code>peach</code> took 5.8 s, against the card's 0.78 s. <code>peach</code> on four threads buys only 1.7 times: the blocks are memory-heavy, and the Mac's memory bandwidth, not its cores, sets the pace.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
         <thead><tr><th>N</th><th>CVA ACME</th><th>peak PFE ACME</th><th>ms</th></tr></thead>
         <tbody><tr><td>2,000</td><td>30,978</td><td>5,620,714</td><td>141</td></tr><tr><td>20,000</td><td>30,687</td><td>5,761,244</td><td>159</td></tr><tr><td>200,000</td><td>30,714</td><td>5,817,430</td><td>298</td></tr><tr><td>1,000,000</td><td>30,758</td><td>5,842,049</td><td>779</td></tr></tbody></table></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (26 Dec 2026, Philox on the card, seed 17): a million paths in 779 ms, round trip included. One run's CVA spreads by 241, 142 and 87 across 20 seeds at 20,000 paths and by 26, 23 and 13 at a million, for ACME, BOREAL and CORVO: the paper's 2,000-path CVA carries about ±2.5% of noise on ACME, a million paths about ±0.1%. ACME's peak PFE climbs from 5.62 to 5.84 million as the 97.5% tail fills in: at 2,000 paths it was read from 50 paths, and understated by 4%. In q, 100,000 paths took 1,057 ms on one thread and 640 ms under <code>peach</code>; a million under <code>peach</code> took 5.8 s, against the card's 0.78 s. <code>peach</code> on four threads buys only 1.7 times: the blocks are memory-heavy, and the Mac's memory bandwidth, not its cores, sets the pace.</p>
   </div>
 </section>
 
@@ -1667,7 +1670,6 @@ flip `q`gpu!(.gx.cva Q;.gx.cva G)</pre></div>
       <h3><span class="n">P1</span>The Same Lives</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>Build 50 stationary-bootstrap index lists in q with <code>.path.sb</code>, send them, and compare the four measures life by life. Drawdown and final wealth must agree to rounding; time under water is an integer and must agree exactly.</p>
-      <p class="notice"><b>Measured</b> (RTX 4090, North Carolina; 26 Dec 2026): largest differences over 50 lives of 7,560 days: drawdown 0, time under water 0, final wealth 0, Sharpe 1.6 × 10⁻¹⁴. The card walks each life in the same order as q's scans; only the Sharpe differs, because the card keeps a running (Welford) mean and variance where q's <code>sdev</code> sums twice.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre><span class="c">/ test/p1.q — the paper's lives, measured on the card</span>
@@ -1682,6 +1684,7 @@ du| 0
 sh| 1.5876189252139739e-14
 fw| 0</span></pre></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (RTX 4090, North Carolina; 26 Dec 2026): largest differences over 50 lives of 7,560 days: drawdown 0, time under water 0, final wealth 0, Sharpe 1.6 × 10⁻¹⁴. The card walks each life in the same order as q's scans; only the Sharpe differs, because the card keeps a running (Welford) mean and variance where q's <code>sdev</code> sums twice.</p>
   </div>
 
   <div class="lab" id="lab-p2">
@@ -1689,7 +1692,6 @@ fw| 0</span></pre></div>
       <h3><span class="n">P2</span>When the Bands Settle</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>Indices drawn on the card, lives from 2,000 to 1,000,000, mean block 20. The card's generator is not q's, so its 2,000 lives are different lives; what must agree is the distribution, and it does. q's 2,000 and the card's million put the median drawdown at 33% and the one-in-twenty at 52%; a million lives say what 2,000 cannot, which is that the third digit is settled.</p>
-      <p class="notice"><b>Measured</b> (26 Dec 2026): q took 233 ms for 2,000 lives on one thread and 69 ms under <code>peach</code> on four. The card took 40 ms for 2,000, 86 ms for 100,000 and 472 ms for a million, round trip from Toronto included. At q's rate a million lives would take about 117 s on one thread and 35 s under <code>peach</code>: the card is about 250 times faster than one thread and 70 times faster than four, and almost none of that is network, because sixteen numbers come back.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q).gp.sb[c;hx;42;1000000;.path.n;20]
@@ -1703,6 +1705,7 @@ q95  0.516  4431   0.797  14.6</span></pre></div>
         <thead><tr><th>lives</th><th>median MDD</th><th>95% MDD</th><th>ms</th></tr></thead>
         <tbody><tr><td>2,000 in q, one thread</td><td>0.333</td><td>0.520</td><td>233</td></tr><tr><td>2,000 in q, <code>peach</code> ×4</td><td>0.333</td><td>0.520</td><td>69</td></tr><tr><td>2,000 on the card</td><td>—</td><td>—</td><td>40</td></tr><tr><td>100,000 on the card</td><td>—</td><td>—</td><td>86</td></tr><tr><td>1,000,000 on the card</td><td>0.337</td><td>0.516</td><td>472</td></tr></tbody></table></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (26 Dec 2026): q took 233 ms for 2,000 lives on one thread and 69 ms under <code>peach</code> on four. The card took 40 ms for 2,000, 86 ms for 100,000 and 472 ms for a million, round trip from Toronto included. At q's rate a million lives would take about 117 s on one thread and 35 s under <code>peach</code>: the card is about 250 times faster than one thread and 70 times faster than four, and almost none of that is network, because sixteen numbers come back.</p>
   </div>
 
   <div class="lab" id="lab-p3">
@@ -1710,13 +1713,73 @@ q95  0.516  4431   0.797  14.6</span></pre></div>
       <h3><span class="n">P3</span>Four Bootstraps, a Million Each</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The paper's question is whether the bootstrap matters: IID dealing breaks the trend rule's runs, and the three block bootstraps keep them. Each of the four on 2,000 lives in q, with the paper's seeds and blocks of 21, and on a million on the card. The bands must agree to sampling error.</p>
-      <p class="notice"><b>Measured</b> (26 Dec 2026): every band agrees to within the noise of q's 2,000 lives, and a million lives take about half a second for any bootstrap. The million-life bands also say something 2,000 could not: the four bootstraps barely differ on this strategy. The median drawdown is 33% under every one; the 95% drawdown runs from 50% (moving blocks) to 52% (stationary).</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
         <thead><tr><th>bootstrap</th><th>median MDD q / GPU</th><th>95% MDD q / GPU</th><th>GPU ms</th></tr></thead>
         <tbody><tr><td>IID</td><td>0.333 / 0.335</td><td>0.520 / 0.513</td><td>537</td></tr><tr><td>moving blocks</td><td>0.329 / 0.329</td><td>0.509 / 0.504</td><td>475</td></tr><tr><td>circular blocks</td><td>0.328 / 0.331</td><td>0.493 / 0.508</td><td>473</td></tr><tr><td>stationary</td><td>0.340 / 0.337</td><td>0.528 / 0.517</td><td>552</td></tr></tbody></table></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (26 Dec 2026): every band agrees to within the noise of q's 2,000 lives, and a million lives take about half a second for any bootstrap. The million-life bands also say something 2,000 could not: the four bootstraps barely differ on this strategy. The median drawdown is 33% under every one; the 95% drawdown runs from 50% (moving blocks) to 52% (stationary).</p>
+  </div>
+</section>
+
+<!-- ───────────── PART V ───────────── -->
+<section class="part annot" id="part5">
+  <h2>Part V — The Cost Before the Trade</h2>
+  <p class="lead"><span class="mnote"><b>The paper.</b> <a href="https://rohanshiloh.github.io/exec-tca-stack/">Anatomy of a Fill</a>: a live tick stack for execution benchmarks and TCA, a synthetic feed with venues, algos and the trader's own impact, and a <a href="https://rohanshiloh.github.io/exec-tca-stack/#cost-curve">cost curve</a> fitted afterwards to what the fills cost.</span>The TCA paper measures what an order cost once it is done, and its <a href="https://rohanshiloh.github.io/exec-tca-stack/#pretrade">pre-trade lab</a> forecasts the cost beforehand with one formula, the square-root law <code>.b.pretrade</code>: C σ √(Q/ADV). Part V forecasts it by simulation instead: run each algo's schedule along a million paths of the feed's own market and read off the whole distribution of the shortfall, not one number. Only parameters go up and only a table comes back, so it sits at the far end of the compute-per-byte rule.</p>
+  <p><span class="mnote"><b>One world.</b> Every constant comes from <code>feed.q</code>: NVDA's price and per-tick volatility, the cent's half-spread, <code>impK</code>, <code>impDecay</code>, <code>alpha</code>, the U-shaped day and a tick's expected tape. The forecast and the paper live in the same market.</span>The market is the one the paper's feed simulates (<a href="https://rohanshiloh.github.io/exec-tca-stack/#market-impact">Market Impact</a>). The mid walks with the day's activity. An informed drift, the decision's signal, starts at up to twice <code>alpha</code> and fades by 1% a tick. The tape prints a random volume each tick. Every child moves the price by <code>impK</code> bps a lot, more when the tape is thin, and that impact fades by 15% a tick: all of it temporary. A buy takes the far touch. Five schedules: TWAP on the clock, VWAP on the expected volume curve, POV at 10% of the tape, and Almgren–Chriss <a href="https://rohanshiloh.github.io/exec-tca-stack/#ref-almgren">[Almgren and Chriss]</a> slow (κ = 0.002) and fast (κ = 0.01). Each at five sizes, 2% to 40% of the horizon's expected tape, over the feed's VWAP horizon of 300 ticks. All 25 see the same paths, so their differences are not noise.</p>
+  <div class="code"><pre><span class="c">/ pre.q — the same model in q; the GPU op pre.cost runs it in the same order</span>
+.pre.run:{[P;cf;Z1;Z2;U0] ...                   <span class="c">/ one schedule along N paths: the shortfall of each</span>
+.pre.gpu:{[c;P;C;K;N;seed] flip `mean`sd`q05`q50`q95!.cu.call[c;`pre.cost;("f"$value P;"f"$raze C;"j"$K;"j"$N;"j"$seed)]}
+.pre.sqrtfit:{[P;Q;cost] pred:1e4*.pre.sig[P]*sqrt Q%.pre.adv P; C:(sum pred*cost)%sum pred*pred; `C`pred!(C;C*pred)}</pre></div>
+
+  <div class="lab" id="lab-t1">
+    <div class="notes">
+      <h3><span class="n">T1</span>The Same Executions</h3>
+      <div class="where">Run in <span class="tag tsh">Q</span></div>
+      <p>All 25 schedules on 500 paths of 300 ticks, with q's own normals and uniforms sent up, and the five numbers of each compared with <code>pre.q</code>'s.</p>
+    </div>
+    <div class="cmds">
+      <div class="code"><pre>q)D:.pre.draw[300;500]
+q)max each abs (flip .pre.q1[P;C;D])-flip .pre.gpuz[c;P;C;D]
+<span class="c">mean| 1.2202905352864946e-11
+sd  | 3.6193270602780103e-13
+q05 | 1.0509232373223654e-11
+q50 | 2.1018520257598539e-11
+q95 | 9.3418606184059172e-12</span></pre></div>
+    </div>
+    <p class="notice wide"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): every number agrees to 2 × 10⁻¹¹ bps, on costs of about 2 bps: rounding, from the Mac's and the card's own <code>exp</code>.</p>
+  </div>
+
+  <div class="lab" id="lab-t2">
+    <div class="notes">
+      <h3><span class="n">T2</span>Twenty-Five Schedules, a Million Paths</h3>
+      <div class="where">Run in <span class="tag tsh">Q</span></div>
+      <p>The 25 schedules on 10,000 paths in q, on one thread and under <code>peach</code> across the schedules, and on the card at 10,000, 100,000 and a million.</p>
+    </div>
+    <div class="cmds">
+      <div class="tbl"><table>
+        <thead><tr><th>bps, 10⁶ paths</th><th>2% of tape</th><th>10%</th><th>40%</th><th>sd at 10%</th></tr></thead>
+        <tbody><tr><td>TWAP</td><td>1.87</td><td>1.99</td><td>2.44</td><td>1.11</td></tr><tr><td>VWAP</td><td>1.87</td><td>1.99</td><td>2.43</td><td>1.10</td></tr><tr><td>POV 10%</td><td><b>1.33</b></td><td>1.99</td><td>2.29<sup>†</sup></td><td>1.10</td></tr><tr><td>Almgren–Chriss slow</td><td>1.85</td><td>1.97</td><td>2.42</td><td>1.08</td></tr><tr><td>Almgren–Chriss fast</td><td>1.60</td><td><b>1.78</b></td><td>2.44</td><td><b>0.78</b></td></tr></tbody></table></div>
+      <p class="g">† POV at 10% cannot finish 40% of the tape in time; the rest crosses at the last tick, where the model is kind to it (below).</p>
+    </div>
+    <p class="notice wide"><b>Measured</b> (26 Dec 2026): q took 733 ms for 10,000 paths on one thread and 272 ms under <code>peach</code>; the card took 167 ms for 10,000, 282 ms for 100,000 and 2.0 s for a million, round trip included. A million paths in q would take about 73 s on one thread and 27 s under <code>peach</code>: the card is 37 and 14 times faster. The million-path means sit within q's 10,000-path standard errors, about 0.01 bps, every one of the 25.</p>
+    <p class="notice wide"><b>What the forecast says.</b> In the feed's market an order's cost is mostly what size does not change: the half-spread, 0.82 bps on a $121.70 stock, and the signal it trades against, which <code>alpha</code> puts at 1.5 bps on average and which is mostly spent within the horizon. Size adds little: from 2% to 40% of the tape TWAP's cost rises by only 0.56 bps, because the feed's impact is linear in lots and fades within a few ticks. So speed wins. The smallest order is cheapest under POV, which finishes 2% of the tape in a fifth of the horizon; from 5% to 20% Almgren–Chriss fast is cheapest, and its spread of outcomes is about two thirds of TWAP's. Waiting costs more in signal than hurrying costs in impact: the trade-off of the paper's <a href="https://rohanshiloh.github.io/exec-tca-stack/#market-impact">Market Impact</a> note tilted hard towards speed. VWAP and TWAP differ by under 0.003 bps: over 300 ticks the U-curve barely bends, the point of <a href="https://rohanshiloh.github.io/exec-tca-stack/#ac-vwap-twap">VWAP Against TWAP</a> at a horizon too short for it. POV at 10% is cheap when it can finish, and its spread grows as it falls behind.</p>
+    <p class="warn wide"><b>Where the model is kind.</b> A child's fill is priced before its own impact lands, and the touch never runs out of shares, as in the feed. For the feed's small children that is harmless. For a schedule that falls behind and crosses the rest in one block at the end it is not: that block pays the spread and nothing for its size. POV's 40% figure is flattered by exactly this.</p>
+  </div>
+
+  <div class="lab" id="lab-t3">
+    <div class="notes">
+      <h3><span class="n">T3</span>Against the Square-Root Law</h3>
+      <div class="where">Run in <span class="tag tsh">Q</span></div>
+      <p>Fit the paper's <code>.b.pretrade</code> to the simulated VWAP costs the way the paper fits <code>fitC</code> to its fills: least squares through the origin, σ a day's volatility and ADV a day's tape in the same market.</p>
+    </div>
+    <div class="cmds">
+      <div class="tbl"><table>
+        <thead><tr><th>% of tape (% ADV)</th><th>simulated, bps</th><th>square-root law, C = 3.07</th></tr></thead>
+        <tbody><tr><td>2 (0.012)</td><td>1.87</td><td>0.70</td></tr><tr><td>5 (0.030)</td><td>1.91</td><td>1.11</td></tr><tr><td>10 (0.061)</td><td>1.99</td><td>1.57</td></tr><tr><td>20 (0.12)</td><td>2.14</td><td>2.22</td></tr><tr><td>40 (0.24)</td><td>2.43</td><td>3.13</td></tr></tbody></table></div>
+    </div>
+    <p class="notice wide"><b>Measured</b> (26 Dec 2026): the best C is 3.07, and the curve still misses: it forecasts 0.70 bps for the smallest order, which costs 1.87, and 3.13 for the largest, which costs 2.43. The square-root law has no constant term, and in this market the constant, spread and signal, is most of the cost; what size adds is linear, not a square root. Fitted to realised fills, as in the paper's <a href="https://rohanshiloh.github.io/exec-tca-stack/#cost-curve">cost curve</a>, the law can look right on average and still be wrong at both ends. A simulated forecast carries the market's own shape, and its tails.</p>
   </div>
 </section>
 
@@ -1729,7 +1792,6 @@ q95  0.516  4431   0.797  14.6</span></pre></div>
       <h3><span class="n">D1</span>Where the Time Goes</h3>
       <div class="where">Run in <span class="tag tsh">Q</span> and <span class="tag tany">POD</span></div>
       <p>Time one call three ways: from q, round trip; inside <code>cudad</code>, which now times every request (reading the arguments, running the op, writing the reply) and hands the last one back through a <code>time</code> op; and the bare network, with an empty request. What is left over is the payload crossing the link and the client. Then sweep S from 1 to 2,000 and N from 128 to 1,024 and find where the GPU round beats <code>.pf.step</code> on the Mac.</p>
-      <p class="notice"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): at S = 500, N = 1,024 a round took 55.9 ms. The empty request is 39.1 ms of it; inside <code>cudad</code> the round spent 0.12 ms reading, 0.65 ms on the kernel and its copy back, 0.08 ms writing; the remaining 15.8 ms is the 32 KB of results and the request crossing the link. Less than 2% of the call is the GPU. The round beats one q thread from 500 symbols at N = 512 and 1,024, from 2,000 at N = 256, never at 128; on this link it never beats <code>peach</code> below 2,000 symbols (59 ms against 56 at N = 1,024). In North Carolina, with a 25 ms round trip, the same round beat <code>peach</code> at 41 ms against 67. Where the pod sits decides more than which card is in it.</p>
     </div>
     <div class="cmds">
       <figure id="fig-time">
@@ -1747,6 +1809,7 @@ q95  0.516  4431   0.797  14.6</span></pre></div>
         <tbody><tr><td>128</td><td>41 / 2.5 / 0.6</td><td>55 / 13 / 3</td><td>71 / 50 / 12</td></tr><tr><td>256</td><td>41 / 5 / 0.9</td><td>46 / 25 / 4.5</td><td>58 / 100 / 18</td></tr><tr><td>512</td><td>41 / 10 / 1.7</td><td>47 / 50 / 8</td><td>59 / 200 / 33</td></tr><tr><td>1,024</td><td>40 / 18 / 2.8</td><td>42 / 88 / 14</td><td>59 / 350 / 56</td></tr></tbody></table></div>
       <p class="g">ms a round, Texas. q's times are one <code>.pf.step</code> measured and multiplied by S; <code>peach</code> was measured at 2,000 and scaled down.</p>
     </div>
+    <p class="notice wide"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): at S = 500, N = 1,024 a round took 55.9 ms. The empty request is 39.1 ms of it; inside <code>cudad</code> the round spent 0.12 ms reading, 0.65 ms on the kernel and its copy back, 0.08 ms writing; the remaining 15.8 ms is the 32 KB of results and the request crossing the link. Less than 2% of the call is the GPU. The round beats one q thread from 500 symbols at N = 512 and 1,024, from 2,000 at N = 256, never at 128; on this link it never beats <code>peach</code> below 2,000 symbols (59 ms against 56 at N = 1,024). In North Carolina, with a 25 ms round trip, the same round beat <code>peach</code> at 41 ms against 67. Where the pod sits decides more than which card is in it.</p>
   </div>
 
   <div class="lab" id="lab-d2">
@@ -1754,13 +1817,13 @@ q95  0.516  4431   0.797  14.6</span></pre></div>
       <h3><span class="n">D2</span>4090 against A100</h3>
       <div class="where">Run in <span class="tag tany">POD</span>, twice</div>
       <p>The same kernels on a 4090 pod and then on an A100 pod, timed inside <code>cudad</code> so the network drops out: each op's kernel and copy back, best of three. Everything here is double precision; a single-precision build would mean templating every kernel and is left undone.</p>
-      <p class="notice"><b>Measured</b> (26 Dec 2026; A100-SXM4-80GB at $2.19 an hour, RTX 4090 at $0.89): the A100 is 1.5 times faster on the filter, 2.8 on the bootstrap, 3.8 on VaR and 4.5 on xVA. The order is the FP64 order: the filter is short and latency-bound, the bootstrap mixes integer work with its doubles, and xVA is nothing but double-precision exponentials. At 2.5 times the price, the A100 is the better buy for everything but the filter, and through the link from Toronto none of it shows: 0.66 s against 0.15 s inside the pod is 0.78 s against about 0.27 s at the desk.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
         <thead><tr><th>inside cudad, ms</th><th>RTX 4090</th><th>A100</th><th>A100 faster</th></tr></thead>
         <tbody><tr><td><code>smc.tick</code> · 2,000 × 1,024</td><td>2.14</td><td>1.39</td><td>1.5×</td></tr><tr><td><code>path.lives</code> · 10⁶ lives</td><td>430</td><td>155</td><td>2.8×</td></tr><tr><td><code>var.mc</code> · 64 × 10⁶</td><td>16.9</td><td>4.4</td><td>3.8×</td></tr><tr><td><code>xva.prof</code> · 10⁶ paths</td><td>657</td><td>148</td><td>4.5×</td></tr></tbody></table></div>
     </div>
+    <p class="notice wide"><b>Measured</b> (26 Dec 2026; A100-SXM4-80GB at $2.19 an hour, RTX 4090 at $0.89): the A100 is 1.5 times faster on the filter, 2.8 on the bootstrap, 3.8 on VaR and 4.5 on xVA. The order is the FP64 order: the filter is short and latency-bound, the bootstrap mixes integer work with its doubles, and xVA is nothing but double-precision exponentials. At 2.5 times the price, the A100 is the better buy for everything but the filter, and through the link from Toronto none of it shows: 0.66 s against 0.15 s inside the pod is 0.78 s against about 0.27 s at the desk.</p>
   </div>
   <div class="lab" id="lab-d3">
     <div class="notes">
@@ -1768,7 +1831,6 @@ q95  0.516  4431   0.797  14.6</span></pre></div>
       <div class="where">Run in <span class="tag tsh">Q</span>, started with <code>-s</code></div>
       <p>The comparison that decides whether the connector earns its place. Start q with as many secondary threads as the licence allows, four on Community Edition, and run each task three ways at the same size: the paper's q on one thread, the same q with its outer loop under <code>peach</code>, and the GPU call with its round trip. The loops are already independent, so <code>peach</code> needs no change beyond the word: lives, paths and draws split into chunks, one chunk a thread.</p>
       <p class="notice"><b>Record:</b> the table, at the paper's size and at a size a desk would choose. Where <code>peach</code> wins, say so: that is the boundary of the connector's usefulness, and it is worth knowing exactly.</p>
-      <p class="notice"><b>Measured, Part I</b> (KDB-X 5.0 Community Edition on the Mac, <code>-s 4</code>; RTX 4090 pod in North Carolina; 26 Dec 2026): one round of 2,000 symbols × 1,024 particles took 189 ms in q on one thread (<code>.pf.step</code>, 2,000 times), 67 ms under <code>peach</code> on four threads, and 41 ms through the connector, of which 25 ms is the empty round trip to the pod. The GPU wins by 4.6 times over one thread and 1.6 times over <code>peach</code>, and two thirds of what it spends is the network.</p>
       <p class="warn">The filter is the hard case for <code>peach</code>: each symbol's state threads through ticks, so the parallel unit is symbols within one round, and a round of a few hundred symbols is small work to split across threads.</p>
     </div>
     <div class="cmds">
@@ -1783,10 +1845,11 @@ q)\t g:.gp.sb[c;hx;42;1000000;.path.n;20]               <span class="c">/ the ca
           <tr><td>I · 2,000 symbols × 1,024 particles, one round</td><td>189 ms</td><td>67 ms</td><td>41 ms</td></tr>
           <tr><td>II · 10⁶ draws, 64 factors, linear book</td><td>1,007 ms</td><td>806 ms</td><td>248 ms</td></tr>
           <tr><td>III · 10⁶ paths, three netting sets</td><td>≈ 10.6 s<sup>×</sup></td><td>5.8 s</td><td>0.78 s</td></tr>
-          <tr><td>IV · 10⁶ lives × 7,560 days</td><td>≈ 117 s<sup>×</sup></td><td>≈ 35 s<sup>×</sup></td><td>0.47 s</td></tr>
+          <tr><td>IV · 10⁶ lives × 7,560 days</td><td>≈ 117 s<sup>×</sup></td><td>≈ 35 s<sup>×</sup></td><td>0.47 s</td></tr><tr><td>V · 10⁶ paths × 300 ticks × 25 schedules</td><td>≈ 73 s<sup>×</sup></td><td>≈ 27 s<sup>×</sup></td><td>2.0 s</td></tr>
         </tbody></table></div>
-      <p class="g"><sup>×</sup> Lives: measured at 2,000 (233 ms and 69 ms) and scaled by 500. Paths: plain q without the tape (<code>xq.q</code>), measured at 100,000 (1,057 ms) and scaled by 10; under <code>peach</code> the million was run. Lives and paths are independent, so the scaling is linear.</p>
+      <p class="g"><sup>×</sup> Lives: measured at 2,000 (233 ms and 69 ms) and scaled by 500. Paths: plain q without the tape (<code>xq.q</code>), measured at 100,000 (1,057 ms) and scaled by 10; under <code>peach</code> the million was run. Part V: measured at 10,000 paths (733 ms and 272 ms) and scaled by 100. Lives and paths are independent, so the scaling is linear.</p>
     </div>
+    <p class="notice wide"><b>Measured, Part I</b> (KDB-X 5.0 Community Edition on the Mac, <code>-s 4</code>; RTX 4090 pod in North Carolina; 26 Dec 2026): one round of 2,000 symbols × 1,024 particles took 189 ms in q on one thread (<code>.pf.step</code>, 2,000 times), 67 ms under <code>peach</code> on four threads, and 41 ms through the connector, of which 25 ms is the empty round trip to the pod. The GPU wins by 4.6 times over one thread and 1.6 times over <code>peach</code>, and two thirds of what it spends is the network.</p>
   </div>
   <figure id="fig-speed">
     <div class="fig"><svg viewBox="0 0 1000 390" role="img" aria-label="Runtime of each task in q on one thread, under peach on four threads, and on the GPU, log scale. I: 189, 67 and 41 ms. II: 1,007, 806 and 248 ms. III: about 10.6 s, 5.8 s and 0.78 s. IV: about 117 s, 35 s and 0.47 s.">
@@ -2160,6 +2223,33 @@ window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},opt
     if(pre.dataset.lang) return;   /* C, shell and Python are not q */
     var first=pre.textContent.replace(/^\s+/,"").split("\n")[0];
     if(/^(#!|---|mkdir|\$ |exec-tca-stack\/|cd |git |printf )/.test(first)) return;
+    var w=document.createTreeWalker(pre,NodeFilter.SHOW_TEXT,{acceptNode:function(n){return n.parentNode.closest(".c,.s,.k,.y,.z,.d,.p")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}});
+    var ns=[]; while(w.nextNode()) ns.push(w.currentNode); ns.forEach(hl);
+  });
+})();
+</script>
+<script>
+/* C and CUDA syntax highlighting: comments, strings, preprocessor lines, numbers, keywords, types, CUDA's own words */
+(function(){
+  var KW=new Set("if else for while do switch case default return break continue goto sizeof static const constexpr struct typedef enum namespace extern inline auto template typename using new delete true false nullptr throw try catch operator class public private union volatile register".split(" "));
+  var TY=new Set("void int char short long float double bool unsigned signed size_t ssize_t uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t K std buf_t Arg Res Ctx Desc Op OpError Par Smc PP Cfg Trade Csa Life cudaStream_t cublasHandle_t cusolverDnHandle_t curandGenerator_t curandStatePhilox4_32_10_t double2 dim3".split(" "));
+  var CU=new Set("__global__ __device__ __host__ __shared__ __constant__ __syncthreads threadIdx blockIdx blockDim gridDim atomicAdd".split(" "));
+  var RE=/(\/\*[\s\S]*?\*\/|\/\/.*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])')|(^[ \t]*#.*)|(\b\d[\w.]*)|(\b[A-Za-z_]\w*)/gm;
+  function hl(node){
+    var t=node.nodeValue, out=document.createDocumentFragment(), last=0, m, hit=false; RE.lastIndex=0;
+    while((m=RE.exec(t))){
+      var c=m[1]!==undefined?"c":m[2]!==undefined?"s":m[3]!==undefined?"p":m[4]!==undefined?"d":
+            KW.has(m[0])?"k":TY.has(m[0])?"y":CU.has(m[0])?"z":null;
+      if(!c) continue;
+      if(m.index>last) out.appendChild(document.createTextNode(t.slice(last,m.index)));
+      var sp=document.createElement("span"); sp.className=c; sp.textContent=m[0]; out.appendChild(sp);
+      last=m.index+m[0].length; hit=true;
+    }
+    if(!hit) return;
+    if(last<t.length) out.appendChild(document.createTextNode(t.slice(last)));
+    node.parentNode.replaceChild(out,node);
+  }
+  document.querySelectorAll('.code pre[data-lang="c"],.code pre[data-lang="cuda"]').forEach(function(pre){
     var w=document.createTreeWalker(pre,NodeFilter.SHOW_TEXT,{acceptNode:function(n){return n.parentNode.closest(".c,.s,.k,.y,.z,.d,.p")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}});
     var ns=[]; while(w.nextNode()) ns.push(w.currentNode); ns.forEach(hl);
   });

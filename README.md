@@ -19,13 +19,13 @@ new kernel and one line of q.
 | II | Monte Carlo VaR, the book priced on the card | `var-agg`'s `.var.mc` | 3.2× |
 | III | xVA exposure profiles, a million Hull–White paths | `xva-ccr`'s `.xva.prof` | 7.5× |
 | IV | a million bootstrap lives, four bootstraps | `path-sequence-risk`'s `.path.lives` | 74× |
-| V | pre-trade cost forecasts on the market of *Anatomy of a Fill* | `pre.q`, and `exec-tca-stack`'s square-root law | to run |
+| V | pre-trade cost forecasts on the market of *Anatomy of a Fill* | `pre.q`, and `exec-tca-stack`'s square-root law | 14× |
 
 ## Status
 
 Parts I–IV are built and measured on RTX 4090 and A100 pods (26 December 2026): every GPU result matches its q
 original to rounding, and every timing is against q on one thread and under `peach`. Labs K1–K4, A1–A4, V1–V2,
-X1–X2, P1–P3, D1–D3 and Q1 have their numbers in `index.html`. Part V (`pre.cost`) is written and waits for a pod.
+X1–X2, P1–P3, D1–D3 and Q1 have their numbers in `index.html`. Part V (`pre.cost`) passed T1–T3.
 Still to run: A5 and Q2, the two labs that stream from the Mac's tickerplant.
 
 ## Files
