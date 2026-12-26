@@ -1055,7 +1055,6 @@ int main(int argc, char **argv) {
       <h3><span class="n">K1</span>Put, Get, Nothing</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The wire, alone. Put a vector and get it back: it must be identical, bit for bit, for every type the client sends. Then time an op that does nothing, <code>ops</code>, a few thousand times: that is the floor under every call, the price of q staying home.</p>
-      <p class="notice"><b>Record:</b> identity for float, long, int and real vectors and a float matrix; the median and 99th percentile of an empty call.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)\l cu.q
@@ -1067,7 +1066,7 @@ q)x~.cu.get[c;h]                            <span class="c">/ 1b</span>
 q).cu.free[c;h]
 q)\t:1000 .cu.call[c;`ops;()]              <span class="c">/ ms for 1,000 empty round trips</span></pre></div>
     </div>
-  
+    <p class="notice wide"><b>Record:</b> identity for float, long, int and real vectors and a float matrix; the median and 99th percentile of an empty call.</p>
     <p class="notice wide"><b>Measured</b> (RTX 4090 pod, daemon and <code>test/wire</code> on the same machine, 26 Dec 2026): float, long and int vectors and a 300 × 500 matrix come back bit for bit, shape kept; <code>get</code> after <code>free</code> is an error. An empty call averaged 109 µs over 2,000 on loopback; a put and a get of 8 MB took 6.5 and 8.8 ms. From q on the Mac in Toronto, through an SSH tunnel to the pod in Iceland: <code>key .cu.op</code> lists the seven ops, and a million floats put and got back compare <code>1b</code>. An empty call took 249 ms when the client and daemon wrote each field of a message separately, and 129 ms once each request and reply went out in one write, about one network round trip. Getting 8 MB back took 0.64 s, about 100 Mbit/s; putting 8 MB up took 1.5 s, 58 s and 24.5 s in three tries, between 1 and 44 Mbit/s. The home uplink, not the GPU, sets the cost of anything sent up. A later pod in North Carolina answered an empty call in 25 ms: where the card is matters as much as what it is.</p>
   </div>
 
@@ -1076,7 +1075,6 @@ q)\t:1000 .cu.call[c;`ops;()]              <span class="c">/ ms for 1,000 empty 
       <h3><span class="n">K2</span>Philox Normals</h3>
       <div class="where">Run in <span class="tag tsh">Q</span> and <span class="tag tany">POD</span></div>
       <p><code>normals</code> fills a buffer from Philox4x32-10, a counter-based generator: draw k of stream s is a pure function of (seed, s, k), so no state needs saving and no two threads ever share a draw.<sup class="fnr" id="fnr-k4"><a href="#fn-k4">5</a></sup> Check the device against cuRAND's host generator with the same seed, then the first four moments and the lag-one correlation from q.</p>
-      <p class="notice"><b>Record:</b> device against host, equal bit for bit; mean, variance, skew and excess kurtosis of 10⁷ draws, each within three standard errors of 0, 1, 0, 0.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)z:.cu.normals[c;42;10000000]
@@ -1086,7 +1084,7 @@ q)(avg m*m*m;-3+avg m*m*m*m)%(s*s*s;s*s*s*s)
 q)z[til -1+count z] cor 1_z                 <span class="c">/ ~0</span></pre></div>
       <div class="code"><pre data-lang="sh">cd /workspace/cuda-q &amp;&amp; make test/philox ARCH=sm_89 &amp;&amp; ./test/philox 42 10000000</pre></div>
     </div>
-  
+    <p class="notice wide"><b>Record:</b> device against host, equal bit for bit; mean, variance, skew and excess kurtosis of 10⁷ draws, each within three standard errors of 0, 1, 0, 0.</p>
     <p class="notice wide"><b>Measured:</b> 10⁷ draws in 136 ms, round trip included: mean −0.00055, variance 0.99994, skew 0.00050, excess kurtosis −0.00150, lag-one correlation 0.00047, all within three standard errors. The same seed gives the same draws; another seed, other draws. From q through the tunnel, seed 42 gives mean −0.0005529659 and variance 0.9999427, the same stream the C client saw on the pod.</p>
   </div>
 
@@ -1095,7 +1093,6 @@ q)z[til -1+count z] cor 1_z                 <span class="c">/ ~0</span></pre></d
       <h3><span class="n">K3</span>mmu</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p><code>mmu</code> is cuBLAS's <code>dgemm</code>. q's matrices are rows; cuBLAS's are columns. Rather than transpose, the op computes \(B^{\top}A^{\top}\) in column order, which is \(AB\) in row order: the same bytes, read the other way. Check against q's <code>mmu</code> at three sizes, and once with A as a handle.</p>
-      <p class="notice"><b>Record:</b> the largest relative difference from q at 8 × 8, 500 × 500 and 2,000 × 2,000; expect around 10⁻¹⁴, since the summation order differs.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)A:500 500#250000?1f; B:500 500#250000?1f
@@ -1104,7 +1101,7 @@ q)max abs raze (G-A mmu B)%A mmu B
 q)hA:.cu.put[c;A]
 q)G~.cu.mmu[c;hA;B]                         <span class="c">/ the handle gives the same bytes</span></pre></div>
     </div>
-  
+    <p class="notice wide"><b>Record:</b> the largest relative difference from q at 8 × 8, 500 × 500 and 2,000 × 2,000; expect around 10⁻¹⁴, since the summation order differs.</p>
     <p class="notice wide"><b>Measured:</b> largest relative difference from a plain triple loop 2.2 × 10⁻¹⁶ at 8 × 8, 5.7 × 10⁻¹⁶ at 500 × 500, 4.0 × 10⁻¹⁵ at 1,000 × 1,000. A 2 × 3 by 3 × 2 product gives (58 64; 139 154), so rows are rows. A as a handle gives the same bytes. From q, against q's own <code>mmu</code> at 500 × 500: largest absolute difference 2.6 × 10⁻¹³ on entries near 125.</p>
   </div>
 
@@ -1113,7 +1110,6 @@ q)G~.cu.mmu[c;hA;B]                         <span class="c">/ the handle gives t
       <h3><span class="n">K4</span>Batched Cholesky</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p><code>chol</code> is <code>cusolverDnDpotrfBatched</code>: a stack of symmetric positive-definite matrices, factorised in one call. The VaR paper's EWMA covariance is exactly such a stack, one 8 × 8 matrix per day. Check every factor against <code>.var.chol</code>, the paper's own peeling loop.</p>
-      <p class="notice"><b>Record:</b> the largest absolute difference over 751 factors, expected below 10⁻¹²; and the batch's status, which reports any matrix that is not positive definite by its index.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)\l ../var-agg/var.q
@@ -1122,6 +1118,7 @@ q)S:S+\:8 8#1f,8#0f                                <span class="c">/ plus the id
 q)L:.cu.chol[c;S]
 q)max abs raze raze L-.var.chol each S</pre></div>
     </div>
+    <p class="notice wide"><b>Record:</b> the largest absolute difference over 751 factors, expected below 10⁻¹²; and the batch's status, which reports any matrix that is not positive definite by its index.</p>
   </div>
   <div class="fns"><ol>
     <li id="fn-k4"><span class="fnn">5</span><span>Salmon, Moraes, Dror and Shaw (2011). Each op that draws gives each thread its own subsequence and advances an offset per call, so two calls, two threads or two symbols never reuse a counter. <a class="back" href="#fnr-k4">↩</a></span></li>
@@ -1455,7 +1452,6 @@ if[count .z.x; .rg.h:hopen hsym `$.z.x 0; .rg.h(".u.sub";`trade;`)];</pre></div>
       <h3><span class="n">A1</span>Same Draws, Same Answer</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The test everything else rests on. <code>.gs.stepz</code> takes its normals and uniforms from q instead of Philox. With k = 0, feed it the same <code>Z</code> and <code>U</code> that <code>.pf.runz</code> uses on <code>.svb</code>, and compare the particles, ESS and log-likelihood after every tick.</p>
-      <p class="notice"><b>Record:</b> the largest absolute difference in particles and in the running log-likelihood over 250 ticks. In double precision both should be near 10⁻¹², and the ancestor indices should agree everywhere except where a resampling point lands within rounding of a boundary.<sup class="fnr" id="fnr-9"><a href="#fn-9">11</a></sup></p>
     </div>
     <div class="cmds">
       <div class="code"><pre><span class="c">/ test/a1.q — the GPU against Chapter Six on identical randomness</span>
@@ -1471,6 +1467,7 @@ gpu:{[c;y;z;u] .gs.stepz[c;enlist 0i;enlist y;enlist 0f;z;u]}[c]'[y;Z;U]
 g:raze gpu                                  <span class="c">/ T one-row tables, one table</span>
 max abs cpu[;2] - sums g`dll                <span class="c">/ ~1e-12</span></pre></div>
     </div>
+    <p class="notice wide"><b>Record:</b> the largest absolute difference in particles and in the running log-likelihood over 250 ticks. In double precision both should be near 10⁻¹², and the ancestor indices should agree everywhere except where a resampling point lands within rounding of a boundary.<sup class="fnr" id="fnr-9"><a href="#fn-9">11</a></sup></p>
     <p class="notice wide"><b>Measured</b> (KDB-X 5.0 on the Mac, RTX 4090 pod in North Carolina, 26 Dec 2026, <code>test/a1.q</code>): after 250 ticks of 1,024 particles, q's log-likelihood is −13.758471198990954 and the GPU's −13.758471198990961. The running log-likelihood never differs by more than 1.6 × 10⁻¹⁴, the final particles by more than 1.6 × 10⁻¹⁵, and no particle took a different ancestor: not one differs by more than 10⁻⁹. The GPU filter is Chapter Six's filter.</p>
   </div>
 
@@ -1479,7 +1476,6 @@ max abs cpu[;2] - sums g`dll                <span class="c">/ ~1e-12</span></pre
       <h3><span class="n">A2</span>Resampling in a Block</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The kernel's binary search must be q's <code>binr</code>: the first cumulative weight at least the target. The kernel now records each particle's ancestor, and <code>smc.cloud</code> returns it. Before each tick read the weights, run the tick on q's own normals and uniform, rebuild the ancestors with <code>.pf.syst</code>, and compare. Then check the counts: with systematic resampling, particle i is copied either ⌊N wᵢ⌋ or ⌈N wᵢ⌉ times, never anything else.</p>
-      <p class="warn">An exclusive scan where an inclusive one was meant shifts every ancestor by one. It passes a "looks random" check and fails this one.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)w:(.gs.cloud[c;0])`W                       <span class="c">/ the weights before the tick</span>
@@ -1489,6 +1485,7 @@ q)all a=(.gs.cloud[c;0])`A                  <span class="c">/ the kernel's ances
 q)n:count each group a; e:1024*w%sum w
 q)all (n&gt;=floor e key n)&amp;n&lt;=ceiling e key n</pre></div>
     </div>
+    <p class="warn wide">An exclusive scan where an inclusive one was meant shifts every ancestor by one. It passes a "looks random" check and fails this one.</p>
     <p class="notice wide"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): over 19 ticks every ancestor is <code>.pf.syst</code>'s, every count is the floor or the ceiling of N wᵢ, and the propagated particles match q's to 4.4 × 10⁻¹⁶.</p>
   </div>
 
@@ -1497,7 +1494,6 @@ q)all (n&gt;=floor e key n)&amp;n&lt;=ceiling e key n</pre></div>
       <h3><span class="n">A3</span>The Move Is Invariant</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>Run 64 independent filters on the same 250 ticks, once with k = 0 and once with k = 5, and compare the mean filtered volatility tick by tick in units of its standard error across the 64. If the move is right, the two agree up to noise, and far more of the resampled parents are distinct with the move. If the move's target forgot the transition term, the clouds collapse and the estimates drift.</p>
-      <p class="warn"><b>What A3 caught.</b> The first run failed: a gap of 4 standard errors and 15 ticks beyond 3. Each tick restarted its Philox stream only 2 + 2k draws past the last, but a double normal takes up to four 32-bit draws, so ticks reused each other's randomness, more so the more moves. Each tick now skips 16 + 16k draws. A1 and A2 use q's draws and were never touched; this lab is the only one that could have seen it.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)run:{[c;S;y;k;tau] .gs.init[c;S;N;7]; .gs.par[c;p,tau,k];
@@ -1506,6 +1502,7 @@ q)v0:(run[c;64;y;0;.3])[;`vol]; v5:(run[c;64;y;5;.3])[;`vol]
 q)max abs[(avg each v5)-avg each v0]%sqrt ((var each v0)+var each v5)%64
 <span class="c">2.5913245013769726</span></pre></div>
     </div>
+    <p class="warn wide"><b>What A3 caught.</b> The first run failed: a gap of 4 standard errors and 15 ticks beyond 3. Each tick restarted its Philox stream only 2 + 2k draws past the last, but a double normal takes up to four 32-bit draws, so ticks reused each other's randomness, more so the more moves. Each tick now skips 16 + 16k draws. A1 and A2 use q's draws and were never touched; this lab is the only one that could have seen it.</p>
     <p class="notice wide"><b>Measured</b> (RTX 4090, Texas; 26 Dec 2026): the largest gap over 250 ticks is 2.6 standard errors, and no tick is beyond 3. Distinct parents: 790 to 970 of 1,024 without the move, 1,023 or 1,024 with it. Acceptance at k = 1: 0.63 at τ = 0.2, 0.50 at 0.3, 0.35 at 0.5; 0.44 sits near τ = 0.4.</p>
   </div>
 
@@ -1530,7 +1527,6 @@ q)max abs[(avg each v5)-avg each v0]%sqrt ((var each v0)+var each v5)%64
       <h3><span class="n">A5</span>Live, Behind the Chain</h3>
       <div class="where">Run on the Mac, one tab each</div>
       <p>Exec-tca-stack's feed and tickerplant, a chained tickerplant, <a href="https://rohanshiloh.github.io/mcmc-particle/">Chapter Six</a>'s <code>rt.q</code> and this <code>rg.q</code> side by side on the same prints. Compare their <code>latent</code> tables symbol by symbol: with k = 0 and enough particles their volatility estimates should agree to Monte Carlo noise. Then watch the chained tickerplant's queue to <code>rg.q</code> as the number of symbols rises.</p>
-      <p class="notice"><b>Record:</b> the largest symbols-per-second <code>rg.q</code> keeps up with, and <code>rt.q</code>'s for comparison.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre data-lang="sh">cd ~/Code/exec-tca-stack &amp;&amp; q tick.q sym . -p 5010
@@ -1538,6 +1534,7 @@ cd ~/Code/exec-tca-stack &amp;&amp; q chainedtick.q localhost:5010 -p 5011
 cd ~/Code/mcmc-particle  &amp;&amp; q rt.q localhost:5011 -p 5013
 cd ~/Code/cuda-q         &amp;&amp; q rg.q localhost:5011 -p 5014</pre></div>
     </div>
+    <p class="notice wide"><b>Record:</b> the largest symbols-per-second <code>rg.q</code> keeps up with, and <code>rt.q</code>'s for comparison.</p>
   </div>
 
   <div class="fns"><ol>
@@ -1830,8 +1827,6 @@ q95 | 9.3418606184059172e-12</span></pre></div>
       <h3><span class="n">D3</span>Against peach on the Mac</h3>
       <div class="where">Run in <span class="tag tsh">Q</span>, started with <code>-s</code></div>
       <p>The comparison that decides whether the connector earns its place. Start q with as many secondary threads as the licence allows, four on Community Edition, and run each task three ways at the same size: the paper's q on one thread, the same q with its outer loop under <code>peach</code>, and the GPU call with its round trip. The loops are already independent, so <code>peach</code> needs no change beyond the word: lives, paths and draws split into chunks, one chunk a thread.</p>
-      <p class="notice"><b>Record:</b> the table, at the paper's size and at a size a desk would choose. Where <code>peach</code> wins, say so: that is the boundary of the connector's usefulness, and it is worth knowing exactly.</p>
-      <p class="warn">The filter is the hard case for <code>peach</code>: each symbol's state threads through ticks, so the parallel unit is symbols within one round, and a round of a few hundred symbols is small work to split across threads.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre><span class="c">/ q -s 4: the paper's loop, chunked across secondary threads</span>
@@ -1849,6 +1844,8 @@ q)\t g:.gp.sb[c;hx;42;1000000;.path.n;20]               <span class="c">/ the ca
         </tbody></table></div>
       <p class="g"><sup>×</sup> Lives: measured at 2,000 (233 ms and 69 ms) and scaled by 500. Paths: plain q without the tape (<code>xq.q</code>), measured at 100,000 (1,057 ms) and scaled by 10; under <code>peach</code> the million was run. Part V: measured at 10,000 paths (733 ms and 272 ms) and scaled by 100. Lives and paths are independent, so the scaling is linear.</p>
     </div>
+    <p class="notice wide"><b>Record:</b> the table, at the paper's size and at a size a desk would choose. Where <code>peach</code> wins, say so: that is the boundary of the connector's usefulness, and it is worth knowing exactly.</p>
+    <p class="warn wide">The filter is the hard case for <code>peach</code>: each symbol's state threads through ticks, so the parallel unit is symbols within one round, and a round of a few hundred symbols is small work to split across threads.</p>
     <p class="notice wide"><b>Measured, Part I</b> (KDB-X 5.0 Community Edition on the Mac, <code>-s 4</code>; RTX 4090 pod in North Carolina; 26 Dec 2026): one round of 2,000 symbols × 1,024 particles took 189 ms in q on one thread (<code>.pf.step</code>, 2,000 times), 67 ms under <code>peach</code> on four threads, and 41 ms through the connector, of which 25 ms is the empty round trip to the pod. The GPU wins by 4.6 times over one thread and 1.6 times over <code>peach</code>, and two thirds of what it spends is the network.</p>
   </div>
   <figure id="fig-speed">
@@ -2026,13 +2023,13 @@ q)\t g:.gp.sb[c;hx;42;1000000;.path.n;20]               <span class="c">/ the ca
       <h3><span class="n">Q1</span>Does It Run the Papers?</h3>
       <div class="where">Run on the <span class="tag tany">POD</span></div>
       <p>Build peachq on the pod, load <code>pf.q</code> and <code>models.q</code>, run Chapter Six's filter on seed 42, and compare its log-likelihood with the KDB-X run on the Mac. Then <code>path.q</code>'s lives. Note every function that fails and why.</p>
-      <p class="notice"><b>First result, on the Mac (peachq 0.94).</b> <code>pf.q</code> and <code>models.q</code> load. On draws made in KDB-X 5.0, saved with <code>set</code> and read back by peachq with <code>get</code>, <code>.pf.llz</code> on <code>.svb</code> gives −13.293818284303622 in KDB-X and −13.293818284303621 in peachq: they differ in the seventeenth significant digit, about one unit in the last place, after 250 steps of 500 particles with an <code>exp</code>, a <code>log</code> and a resample each. So peachq reads KDB-X's binary files and runs Chapter Six's filter to within rounding. And <code>2:</code> works with KX's C API: <code>test/two.c</code>, two functions built against KX's <code>k.h</code> with Apple clang, loads in both KDB-X and peachq and returns <code>42</code> and <code>6.5</code> in each, so peachq provides <code>kj</code>, <code>kf</code>, <code>krr</code> and the K object layout that <code>cu.so</code> relies on. <code>path.q</code> passes too: on 200 stationary-bootstrap lives made in KDB-X, peachq reproduces the strategy's 7,560 returns exactly, and the lives' drawdown, time under water and final wealth exactly; the Sharpe ratios differ by at most 4.6 × 10⁻¹⁴, the trace of a different summation order in <code>avg</code> or <code>sdev</code>. Still to record: a subscriber's <code>upd</code> behind the Mac's tickerplant (Q2).</p>
     </div>
     <div class="cmds">
       <div class="code"><pre data-lang="sh">cd /workspace &amp;&amp; git clone https://github.com/peachq-org/peachq.git
 cd /workspace/peachq &amp;&amp; head -60 README.md               # its own build steps
 cd /workspace/mcmc-particle &amp;&amp; /workspace/peachq/q pf.q</pre></div>
     </div>
+    <p class="notice wide"><b>First result, on the Mac (peachq 0.94).</b> <code>pf.q</code> and <code>models.q</code> load. On draws made in KDB-X 5.0, saved with <code>set</code> and read back by peachq with <code>get</code>, <code>.pf.llz</code> on <code>.svb</code> gives −13.293818284303622 in KDB-X and −13.293818284303621 in peachq: they differ in the seventeenth significant digit, about one unit in the last place, after 250 steps of 500 particles with an <code>exp</code>, a <code>log</code> and a resample each. So peachq reads KDB-X's binary files and runs Chapter Six's filter to within rounding. And <code>2:</code> works with KX's C API: <code>test/two.c</code>, two functions built against KX's <code>k.h</code> with Apple clang, loads in both KDB-X and peachq and returns <code>42</code> and <code>6.5</code> in each, so peachq provides <code>kj</code>, <code>kf</code>, <code>krr</code> and the K object layout that <code>cu.so</code> relies on. <code>path.q</code> passes too: on 200 stationary-bootstrap lives made in KDB-X, peachq reproduces the strategy's 7,560 returns exactly, and the lives' drawdown, time under water and final wealth exactly; the Sharpe ratios differ by at most 4.6 × 10⁻¹⁴, the trace of a different summation order in <code>avg</code> or <code>sdev</code>. Still to record: a subscriber's <code>upd</code> behind the Mac's tickerplant (Q2).</p>
   </div>
 
   <div class="lab" id="lab-q2">
@@ -2040,12 +2037,12 @@ cd /workspace/mcmc-particle &amp;&amp; /workspace/peachq/q pf.q</pre></div>
       <h3><span class="n">Q2</span>Behind the Mac's Tickerplant</h3>
       <div class="where">Run on the Mac and the <span class="tag tany">POD</span></div>
       <p>A peachq subscriber on the pod, reached through a reverse SSH tunnel, subscribing to the KDB-X tickerplant with <code>.u.sub</code>. Measure the one-way delay from publish to <code>upd</code>, and whether <code>-9!</code> decodes every message the tickerplant sends.</p>
-      <p class="notice"><b>Record:</b> messages decoded and failed; delay at the median and 99th percentile, against the GPU round trip from <a href="#lab-d1">D1</a>.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre data-lang="sh">cd ~/Code/cuda-q &amp;&amp; ssh -N -R 5010:127.0.0.1:5010 root@&lt;pod-ip&gt; -p &lt;ssh-port&gt;   # the pod reaches the Mac's tickerplant
 cd /workspace/cuda-q &amp;&amp; /workspace/peachq/q rgb.q 127.0.0.1:5010 -p 5014</pre></div>
     </div>
+    <p class="notice wide"><b>Record:</b> messages decoded and failed; delay at the median and 99th percentile, against the GPU round trip from <a href="#lab-d1">D1</a>.</p>
   </div>
   <div class="fns"><ol>
     <li id="fn-q1"><span class="fnn">13</span><span>peachq is not affiliated with KX; q and kdb+ are KX's trademarks. Its repository is a read-only release mirror, so changes are proposed as issues, not pull requests. <a class="back" href="#fnr-q1">↩</a></span></li>
