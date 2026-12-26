@@ -50,18 +50,21 @@ static void read_arg(Ctx& cx, int fd, std::vector<Arg>& in) {
   in.push_back(a);
 }
 
+// a reply is built in one buffer and sent with one write: one packet back, not one per field
+static void put(std::vector<char>& b, const void* x, size_t n) { const char* p = (const char*)x; b.insert(b.end(), p, p + n); }
 static void write_results(int fd, std::vector<Res>& out) {
-  int32_t st = 0; uint32_t n = (uint32_t)out.size();
-  if (wr(fd, &st, 4) || wr(fd, &n, 4)) return;
+  std::vector<char> b; int32_t st = 0; uint32_t n = (uint32_t)out.size(); put(b, &st, 4); put(b, &n, 4);
   for (auto& r : out) {
     Desc d{}; d.t = r.t; d.rank = r.rank;
-    if (r.handle) { d.handle = 1; d.r = r.id; d.c = (uint32_t)r.count; wr(fd, &d, sizeof d); continue; }
-    d.r = r.r; d.c = r.c; if (wr(fd, &d, sizeof d)) return;
-    if (!r.host.empty() && wr(fd, r.host.data(), r.host.size())) return;
+    if (r.handle) { d.handle = 1; d.r = r.id; d.c = (uint32_t)r.count; put(b, &d, sizeof d); continue; }
+    d.r = r.r; d.c = r.c; put(b, &d, sizeof d);
+    if (!r.host.empty()) put(b, r.host.data(), r.host.size());
   }
+  wr(fd, b.data(), b.size());
 }
 static void write_err(int fd, const std::string& m) {
-  int32_t st = 1; uint32_t n = (uint32_t)m.size(); wr(fd, &st, 4); wr(fd, &n, 4); wr(fd, m.data(), m.size());
+  std::vector<char> b; int32_t st = 1; uint32_t n = (uint32_t)m.size(); put(b, &st, 4); put(b, &n, 4); put(b, m.data(), m.size());
+  wr(fd, b.data(), b.size());
 }
 
 static void serve(Ctx& cx, int fd) {

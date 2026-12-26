@@ -1049,7 +1049,7 @@ int main(int argc, char **argv) {
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The wire, alone. Put a vector and get it back: it must be identical, bit for bit, for every type the client sends. Then time an op that does nothing, <code>ops</code>, a few thousand times: that is the floor under every call, the price of q staying home.</p>
       <p class="notice"><b>Record:</b> identity for float, long, int and real vectors and a float matrix; the median and 99th percentile of an empty call.</p>
-          <p class="notice"><b>Measured</b> (RTX 4090 pod, daemon and <code>test/wire</code> on the same machine, 26 Dec 2026): float, long and int vectors and a 300 × 500 matrix come back bit for bit, shape kept; <code>get</code> after <code>free</code> is an error. An empty call averaged 109 µs over 2,000 on loopback; a put and a get of 8 MB took 6.5 and 8.8 ms. Through the tunnel from the Mac, the internet round trip adds to both.</p>
+          <p class="notice"><b>Measured</b> (RTX 4090 pod, daemon and <code>test/wire</code> on the same machine, 26 Dec 2026): float, long and int vectors and a 300 × 500 matrix come back bit for bit, shape kept; <code>get</code> after <code>free</code> is an error. An empty call averaged 109 µs over 2,000 on loopback; a put and a get of 8 MB took 6.5 and 8.8 ms. From q on the Mac in Toronto, through an SSH tunnel to the pod in Iceland: <code>key .cu.op</code> lists the seven ops, and a million floats put and got back compare <code>1b</code>. An empty call took 249 ms when the client and daemon wrote each field of a message separately, and 129 ms once each request and reply went out in one write, about one network round trip. Getting 8 MB back took 0.64 s, about 100 Mbit/s; putting 8 MB up took 1.5 s once and 58 s another time. The home uplink, not the GPU, sets the cost of anything sent up.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)\l cu.q
@@ -1069,7 +1069,7 @@ q)\t:1000 .cu.call[c;`ops;()]              <span class="c">/ ms for 1,000 empty 
       <div class="where">Run in <span class="tag tsh">Q</span> and <span class="tag tany">POD</span></div>
       <p><code>normals</code> fills a buffer from Philox4x32-10, a counter-based generator: draw k of stream s is a pure function of (seed, s, k), so no state needs saving and no two threads ever share a draw.<sup class="fnr" id="fnr-k4"><a href="#fn-k4">5</a></sup> Check the device against cuRAND's host generator with the same seed, then the first four moments and the lag-one correlation from q.</p>
       <p class="notice"><b>Record:</b> device against host, equal bit for bit; mean, variance, skew and excess kurtosis of 10⁷ draws, each within three standard errors of 0, 1, 0, 0.</p>
-          <p class="notice"><b>Measured:</b> 10⁷ draws in 136 ms, round trip included: mean −0.00055, variance 0.99994, skew 0.00050, excess kurtosis −0.00150, lag-one correlation 0.00047, all within three standard errors. The same seed gives the same draws; another seed, other draws.</p>
+          <p class="notice"><b>Measured:</b> 10⁷ draws in 136 ms, round trip included: mean −0.00055, variance 0.99994, skew 0.00050, excess kurtosis −0.00150, lag-one correlation 0.00047, all within three standard errors. The same seed gives the same draws; another seed, other draws. From q through the tunnel, seed 42 gives mean −0.0005529659 and variance 0.9999427, the same stream the C client saw on the pod.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)z:.cu.normals[c;42;10000000]
@@ -1087,7 +1087,7 @@ q)z[til -1+count z] cor 1_z                 <span class="c">/ ~0</span></pre></d
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p><code>mmu</code> is cuBLAS's <code>dgemm</code>. q's matrices are rows; cuBLAS's are columns. Rather than transpose, the op computes \(B^{\top}A^{\top}\) in column order, which is \(AB\) in row order: the same bytes, read the other way. Check against q's <code>mmu</code> at three sizes, and once with A as a handle.</p>
       <p class="notice"><b>Record:</b> the largest relative difference from q at 8 × 8, 500 × 500 and 2,000 × 2,000; expect around 10⁻¹⁴, since the summation order differs.</p>
-          <p class="notice"><b>Measured:</b> largest relative difference from a plain triple loop 2.2 × 10⁻¹⁶ at 8 × 8, 5.7 × 10⁻¹⁶ at 500 × 500, 4.0 × 10⁻¹⁵ at 1,000 × 1,000. A 2 × 3 by 3 × 2 product gives (58 64; 139 154), so rows are rows. A as a handle gives the same bytes.</p>
+          <p class="notice"><b>Measured:</b> largest relative difference from a plain triple loop 2.2 × 10⁻¹⁶ at 8 × 8, 5.7 × 10⁻¹⁶ at 500 × 500, 4.0 × 10⁻¹⁵ at 1,000 × 1,000. A 2 × 3 by 3 × 2 product gives (58 64; 139 154), so rows are rows. A as a handle gives the same bytes. From q, against q's own <code>mmu</code> at 500 × 500: largest absolute difference 2.6 × 10⁻¹³ on entries near 125.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)A:500 500#250000?1f; B:500 500#250000?1f
@@ -1104,7 +1104,7 @@ q)G~.cu.mmu[c;hA;B]                         <span class="c">/ the handle gives t
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p><code>chol</code> is <code>cusolverDnDpotrfBatched</code>: a stack of symmetric positive-definite matrices, factorised in one call. The VaR paper's EWMA covariance is exactly such a stack, one 8 × 8 matrix per day. Check every factor against <code>.var.chol</code>, the paper's own peeling loop.</p>
       <p class="notice"><b>Record:</b> the largest absolute difference over 751 factors, expected below 10⁻¹²; and the batch's status, which reports any matrix that is not positive definite by its index.</p>
-          <p class="notice"><b>Measured:</b> 751 factors of 8 × 8 in one call of 1.5 ms, largest difference from the peeling loop 6.7 × 10⁻¹⁶. A matrix made indefinite is reported by its index: <code>chol: matrix 5 is not positive definite</code>.</p>
+          <p class="notice"><b>Measured:</b> 751 factors of 8 × 8 in one call of 1.5 ms, largest difference from the peeling loop 6.7 × 10⁻¹⁶. A matrix made indefinite is reported by its index: <code>chol: matrix 5 is not positive definite</code>. From q, <code>.cu.chol</code> on 751 matrices against the paper's peeling loop in q: largest difference 2.2 × 10⁻¹⁶.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre>q)\l ../var-agg/var.q

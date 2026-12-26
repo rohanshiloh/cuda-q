@@ -15,6 +15,7 @@
 #include <netinet/tcp.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -25,6 +26,13 @@ static int wr(int f, const void *b, size_t n) { const char *p = b;
   while (n) { ssize_t k = write(f, p, n); if (k <= 0) return -1; p += k; n -= (size_t)k; } return 0; }
 static int rd(int f, void *b, size_t n) { char *p = b;
   while (n) { ssize_t k = read(f, p, n); if (k <= 0) return -1; p += k; n -= (size_t)k; } return 0; }
+/* a request is built here and sent with one write: one packet out, not one per field */
+typedef struct { char *p; size_t n, cap; } buf_t;
+static int bw(buf_t *b, const void *x, size_t n) {
+  if (b->n + n > b->cap) { size_t c = b->cap ? b->cap : 4096; while (c < b->n + n) c *= 2;
+    char *q = realloc(b->p, c); if (!q) return -1; b->p = q; b->cap = c; }
+  memcpy(b->p + b->n, x, n); b->n += n; return 0;
+}
 static size_t sz(int t) { switch (t) { case KF: case KJ: return 8; case KI: case KE: return 4; default: return 0; } }
 
 static int ishandle(K x) {
@@ -32,21 +40,21 @@ static int ishandle(K x) {
 }
 
 /* one argument out: 0 ok, -1 socket error, -2 type the wire does not carry */
-static int put1(int f, K x) {
+static int put1(buf_t *f, K x) {
   desc_t d; memset(&d, 0, sizeof d);
   if (ishandle(x)) { d.handle = 1; d.t = (int8_t)kK(x)[3]->h; d.r = (uint32_t)kK(x)[1]->j; d.c = (uint32_t)kK(x)[2]->j;
-    return wr(f, &d, sizeof d); }
+    return bw(f, &d, sizeof d); }
   if (x->t == -KJ || x->t == -KF) { d.t = x->t; d.rank = 0;
-    return (wr(f, &d, sizeof d) || wr(f, x->t == -KJ ? (void *)&x->j : (void *)&x->f, 8)) ? -1 : 0; }
-  if (x->t == -KI) { J j = x->i; d.t = -KJ; return (wr(f, &d, sizeof d) || wr(f, &j, 8)) ? -1 : 0; }
+    return (bw(f, &d, sizeof d) || bw(f, x->t == -KJ ? (void *)&x->j : (void *)&x->f, 8)) ? -1 : 0; }
+  if (x->t == -KI) { J j = x->i; d.t = -KJ; return (bw(f, &d, sizeof d) || bw(f, &j, 8)) ? -1 : 0; }
   if (sz(x->t)) { d.t = x->t; d.rank = 1; d.r = (uint32_t)x->n;
-    return (wr(f, &d, sizeof d) || wr(f, kG(x), (size_t)x->n * sz(x->t))) ? -1 : 0; }
+    return (bw(f, &d, sizeof d) || bw(f, kG(x), (size_t)x->n * sz(x->t))) ? -1 : 0; }
   if (x->t == 0 && x->n && sz(kK(x)[0]->t)) {                 /* a matrix: rows of one type, equal length */
     int t = kK(x)[0]->t; J c = kK(x)[0]->n;
     for (J i = 0; i < x->n; i++) if (kK(x)[i]->t != t || kK(x)[i]->n != c) return -2;
     d.t = (int8_t)t; d.rank = 2; d.r = (uint32_t)x->n; d.c = (uint32_t)c;
-    if (wr(f, &d, sizeof d)) return -1;
-    for (J i = 0; i < x->n; i++) if (wr(f, kG(kK(x)[i]), (size_t)c * sz(t))) return -1;
+    if (bw(f, &d, sizeof d)) return -1;
+    for (J i = 0; i < x->n; i++) if (bw(f, kG(kK(x)[i]), (size_t)c * sz(t))) return -1;
     return 0; }
   return -2;
 }
@@ -103,7 +111,8 @@ K cu_call(K c, K op, K args) {
   if (args->t > 0 && args->t != KJ && args->t != KF && args->t != KI) return krr("cu: arg type");
   if (args->t < 0 && !ok1(args)) return krr("cu: arg type");
   uint32_t h[2] = { (uint32_t)(op->t == -KJ ? op->j : op->i), nargs };
-  if (wr(f, h, sizeof h)) return orr("cu: send");
+  buf_t B = { 0, 0, 0 };
+  if (bw(&B, h, sizeof h)) return krr("cu: memory");
   for (uint32_t i = 0; i < nargs; i++) {
     K x; int own = 0;
     if (args->t == 0) x = kK(args)[i];
@@ -111,9 +120,11 @@ K cu_call(K c, K op, K args) {
     else if (args->t == KF) { x = kf(kF(args)[i]); own = 1; }
     else if (args->t == KI) { x = kj(kI(args)[i]); own = 1; }
     else x = args;
-    int e = put1(f, x); if (own) r0(x);
-    if (e) return orr("cu: send");
+    int e = put1(&B, x); if (own) r0(x);
+    if (e) { free(B.p); return krr("cu: memory"); }
   }
+  int e = wr(f, B.p, B.n); free(B.p);
+  if (e) return orr("cu: send");
   int32_t st; uint32_t n;
   if (rd(f, &st, 4) || rd(f, &n, 4)) return orr("cu: recv");
   if (st) { static char m[512]; uint32_t k = n < 511 ? n : 511; if (rd(f, m, k)) return orr("cu: recv");
