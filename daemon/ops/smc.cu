@@ -46,7 +46,7 @@ __global__ void tick(Par p, int N, const int* ix, const double* y, const double*
   unsigned long long t = T[s];
   bool q = Zq != nullptr;                               // q's draws, or Philox
   curandStatePhilox4_32_10_t r;
-  if (!q) curand_init(seed, (unsigned long long)s * N + i, t * (2ull + 2ull * p.k), &r);
+  if (!q) curand_init(seed, (unsigned long long)s * N + i, t * (16ull + 16ull * p.k), &r);   // a tick's budget, in 32-bit draws: a double normal can take 4, a double uniform 2
   double z = q ? Zq[(size_t)b * N + i] : curand_normal_double(&r);
   double x, xm = 0; int acc = 0, anc = i;
   if (i == 0) accs = 0;
