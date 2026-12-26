@@ -472,24 +472,39 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   <h2>The Connector</h2>
   <p class="lead">Three files are the connector; everything else is a task. Two run on the Mac and know nothing of CUDA; one runs on the pod and knows nothing of q. All of it is a sketch until the building-block labs pass on the pod.</p>
   <button class="expandbtn" id="expandbtn" type="button">Expand all files</button>
-  <div class="tbl" id="src-tree"><table class="tree">
-    <thead><tr><th>Path</th><th>What it is</th></tr></thead>
-    <tbody>
-      <tr><td>index.html</td><td>this document</td></tr>
-      <tr><td>cu.q</td><td><code>.cu</code>: open, call, put, get, free, and one named wrapper per op <span class="g">· Mac</span></td></tr>
-      <tr><td>c/cu.c</td><td>the client <code>cu.so</code>: K objects in and out of a socket; no CUDA <span class="g">· Mac</span></td></tr>
-      <tr><td>daemon/cudad.cu</td><td>the server: socket, op table, handle table, pinned buffers, one stream <span class="g">· pod</span></td></tr>
-      <tr><td>daemon/ops/core.cu</td><td><code>put get free normals mmu chol</code> <span class="g">· pod</span></td></tr>
-      <tr><td>daemon/ops/smc.cu</td><td>Part I: <code>smc.init smc.par smc.tick smc.cloud</code> <span class="g">· pod</span></td></tr>
-      <tr><td>daemon/ops/var.cu</td><td>Part II: <code>var.mc</code> <span class="g">· pod</span></td></tr>
-      <tr><td>daemon/ops/xva.cu</td><td>Part III: <code>xva.prof</code> <span class="g">· pod</span></td></tr>
-      <tr><td>daemon/ops/path.cu</td><td>Part IV: <code>path.lives</code> <span class="g">· pod</span></td></tr>
-      <tr><td>gs.q · rg.q</td><td>Part I in q: the filter's wrappers, and the subscriber <span class="g">· Mac</span></td></tr>
-      <tr><td>gv.q · gx.q · gp.q</td><td>Parts II, III and IV in q: each op's wrapper <span class="g">· Mac</span></td></tr>
-      <tr><td>xq.q</td><td>Part III in plain q, no tape, by blocks under <code>peach</code>: the fair baseline <span class="g">· Mac</span></td></tr>
-      <tr><td>test/</td><td>one q script per lab, each loading the paper it checks against <span class="g">· Mac</span></td></tr>
-      <tr><td>Makefile</td><td><code>make mac</code> builds <code>c/cu.so</code>; <code>make pod ARCH=sm_89</code> builds <code>daemon/cudad</code></td></tr>
-    </tbody></table></div>
+  <div class="code" id="src-tree"><pre data-lang="tree">cuda-q/
+├── index.html              <span class="c"># this document</span>
+├── README.md
+├── Makefile                <span class="c"># make mac → c/cu.so · make pod ARCH=sm_89 → daemon/cudad</span>
+├── cu.q                    <span class="c"># .cu: open, call, put, get, free, a wrapper per op</span>
+├── gs.q                    <span class="c"># Part I: the filter&#x27;s wrappers</span>
+├── gv.q                    <span class="c"># Part II: var.mc and the paper&#x27;s .var.mc on the card</span>
+├── gx.q                    <span class="c"># Part III: xva.prof, finished as .xva.prof finishes</span>
+├── gp.q                    <span class="c"># Part IV: path.lives, four bootstraps</span>
+├── pre.q                   <span class="c"># Part V: the pre-trade model in q, and pre.cost</span>
+├── xq.q                    <span class="c"># Part III in plain q, by blocks under peach</span>
+├── c/
+│   └── cu.c                <span class="c"># the client cu.so: K objects in and out of a socket</span>
+├── daemon/                 <span class="c"># built and run on the pod; everything else is the Mac's</span>
+│   ├── cudad.cu            <span class="c"># the server: op table, handle table, one stream</span>
+│   ├── cudad.h             <span class="c"># Arg, Res, Ctx, the op signature</span>
+│   └── ops/
+│       ├── core.cu         <span class="c"># put get free normals mmu chol time</span>
+│       ├── smc.cu          <span class="c"># Part I: smc.init smc.par smc.tick smc.cloud</span>
+│       ├── var.cu          <span class="c"># Part II: var.mc</span>
+│       ├── xva.cu          <span class="c"># Part III: xva.prof</span>
+│       ├── path.cu         <span class="c"># Part IV: path.lives</span>
+│       └── pre.cu          <span class="c"># Part V: pre.cost</span>
+└── test/                   <span class="c"># one script per lab, each loading the paper it checks</span>
+    ├── wire.c              <span class="c"># K1–K4 without q</span>
+    ├── two.c               <span class="c"># the smallest 2: library</span>
+    ├── k5.q                <span class="c"># K5: Cholesky and mmu at a desk&#x27;s size</span>
+    ├── a1.q a2.q           <span class="c"># A1–A4: the filter</span>
+    ├── v1.q                <span class="c"># V1–V2: VaR</span>
+    ├── x1.q                <span class="c"># X1–X2: xVA</span>
+    ├── p1.q                <span class="c"># P1–P3: the lives</span>
+    ├── t1.q                <span class="c"># T1–T3: pre-trade</span>
+    └── d1.q d2.q peach.q   <span class="c"># D1–D3: where the time goes, two cards, peach</span></pre></div>
 
   <div class="srcfiles">
   <details class="srcfile" id="src-cuq"><summary><span class="fn">cu.q</span><span class="role">the q side</span><span class="lc">20 lines</span></summary><div class="body">
