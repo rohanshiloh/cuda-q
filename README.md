@@ -3,7 +3,6 @@
 **General-Purpose GPU Compute from q/KDB+** — Monte Carlo, linear algebra and particle filters on a GPU.
 A companion to the MCMC, Weights and Risk papers.
 
-rohanshiloh@outlook.com
 
 **Read the document: [rohanshiloh.github.io/cuda-q](https://rohanshiloh.github.io/cuda-q/)** (built from this repo's `index.html`).
 
