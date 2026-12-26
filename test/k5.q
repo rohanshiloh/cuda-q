@@ -18,7 +18,7 @@ S:{spd 8} each til 20000
 a:.gv.ms[{.ch.chol each x};enlist S]
 u:.gv.ms[{[c;x] .cu.put[c;x]};(c;raze raze S)]; h:u 1
 g:.gv.ms[{[c;h] 8 cut/: 64 cut first .cu.call[c;`chol;(h;8)]};(c;h)]; s:srv c; .cu.free[c;h];
-show `q_ms`up_ms`gpu_ms`kernel_ms`maxdiff!(a 0;u 0;g 0;s 1;max abs raze raze[a 1]-raze raze g 1)
+show `q_ms`up_ms`gpu_ms`kernel_ms`maxdiff!(a 0;u 0;g 0;s 1;max abs (raze raze a 1)-raze raze g 1)
 -1 "K5 mmu: q's mmu against cuBLAS dgemm, A and B up once as handles, C back";
 mg:{[c;hA;hB] first .cu.call[c;`mmu;(hA;hB)]}
 mm:{[c;n] A:(n;n)#(n*n)?1f; B:(n;n)#(n*n)?1f; a:.gv.ms[mmu;(A;B)];

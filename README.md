@@ -24,7 +24,7 @@ new kernel and one line of q.
 ## Status
 
 Parts I–IV are built and measured on RTX 4090 and A100 pods (26 December 2026): every GPU result matches its q
-original to rounding, and every timing is against q on one thread and under `peach`. Labs K1–K4, A1–A4, V1–V2,
+original to rounding, and every timing is against q on one thread and under `peach`. Labs K1–K5, A1–A4, V1–V2,
 X1–X2, P1–P3, D1–D3 and Q1 have their numbers in `index.html`. Part V (`pre.cost`) passed T1–T3.
 Still to run: A5 and Q2, the two labs that stream from the Mac's tickerplant.
 
