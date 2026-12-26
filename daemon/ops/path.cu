@@ -70,7 +70,7 @@ void path_lives(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
   }
   for (int i = 1; i < 5; i++) need(in[i].rank == 0, "path.lives: seed, R, L, b are atoms");
   long long seed = in[1].v.j, R = in[2].v.j, L = in[3].v.j;
-  double b = in[4].t == T_F ? in[4].v.f : (double)in[4].v.j;
+  double b = (in[4].t == -T_F || in[4].t == T_F) ? in[4].v.f : (double)in[4].v.j;
   need(R > 0 && R <= 100000000 && L > 1 && b >= 1, "path.lives: 0 < R <= 1e8, L > 1, b >= 1");
   double* d; CK(cudaMalloc(&d, (size_t)4 * R * 8));
   lives_sb<<<(unsigned)((R + 255) / 256), 256, 0, cx.stream>>>(X.F(), n, (unsigned long long)seed, R, L, b, d);

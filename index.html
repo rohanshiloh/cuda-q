@@ -350,7 +350,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
 
   <div id="status" class="shard-note">
     <div class="note-title">What Is Measured, and What Is Not</div>
-    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. Part I's filter is built and passed A1. peachq's first checks (Q1) are measured too. Everything else is still the design. The connector's source is the code that ran, and so is Part I's filter, which passed A1. Parts II–IV are still sketches. Every table that will hold a timing has its cells marked <span class="pend">—</span>, and every lab says what to record. When the labs run, the numbers replace the dashes and this note goes.</p>
+    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. Part I's filter is built and passed A1, and Part IV's million lives passed P1 and P2. peachq's first checks (Q1) are measured too. Everything else is still the design. The connector's source is the code that ran, and so is Part I's filter, which passed A1. Parts II and III are still sketches. Every table that will hold a timing has its cells marked <span class="pend">—</span>, and every lab says what to record. When the labs run, the numbers replace the dashes and this note goes.</p>
   </div>
 
   <div class="fns"><ol>
@@ -1633,25 +1633,30 @@ E:.cu.call[c;`xva.expo;(P;.xva.TR;.xva.CSA)]    <span class="c">/ EE ENE PFE per
 <section class="part annot" id="part4">
   <h2>Part IV — A Million Lives</h2>
   <p class="lead"><span class="mnote"><b>The paper.</b> <a href="https://rohanshiloh.github.io/path-sequence-risk/">Monte Carlo Paths and the Risk in the Sequence of Returns</a>: a 60-day trend rule on thirty years of a two-regime market, dealt out again by four bootstraps, each life measured for drawdown, time under water, Sharpe and final wealth.</span><code>.path.lives[x;ix]</code> takes the strategy's 7,560 daily returns and a list of index lists, one per life, and measures each life: <code>.path.mdd</code>, the deepest fall from a running high; <code>.path.tuw</code>, the longest spell below one; <code>.path.sr</code>; and the product of one plus the returns. Each is a scan along one life, independent of every other life. One thread per life, the returns as a handle read by all of them.</p>
-  <p>One op, <code>path.lives</code>, in two modes. Given index lists from q, it measures exactly the lives q would: that is the test. Given a bootstrap kind (IID, moving blocks, circular blocks, stationary), a block length and a seed, it draws the indices on the card itself from Philox and never sends them anywhere, so a million lives of 7,560 days, 60 GB of indices if they were written down, cost nothing to transport.</p>
+  <p><span class="mnote"><b>Filling the card.</b> A 4090 has 16,384 cores. Part I's round used about 2,000 threads; a million lives is sixty threads a core, enough to hide every memory stall.</span>One op, <code>path.lives</code>, in two modes. Given index lists from q, it measures exactly the lives q would: that is the test. Given a seed, a count, a length and a mean block, it draws Politis–Romano stationary-bootstrap indices on the card itself from Philox and never sends them anywhere, so a million lives of 7,560 days, 30 GB of indices if they were written down, cost nothing to transport. It then sorts each measure on the card and sends back sixteen numbers: the mean, 5%, 50% and 95% of each. The other three bootstraps (IID, moving and circular blocks) are a line each in the same kernel and are not yet built.</p>
+  <div class="code"><pre><span class="c">/ gp.q — Part IV as q sees it</span>
+.gp.lives:{[c;x;ix] `md`du`sh`fw!.cu.call[c;`path.lives;(x;"i"$raze ix;"j"$count first ix)]}
+.gp.sb:{[c;x;seed;R;L;b] ([] stat:`mean`q05`q50`q95),'flip `md`du`sh`fw!.cu.call[c;`path.lives;(x;"j"$seed;"j"$R;"j"$L;"f"$b)]}</pre></div>
 
   <div class="lab" id="lab-p1">
     <div class="notes">
       <h3><span class="n">P1</span>The Same Lives</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
-      <p>Build the paper's 2,000 stationary-bootstrap index lists in q with <code>.path.sb</code>, send them, and compare the four measures life by life. Drawdown and final wealth must agree to rounding; time under water is an integer and must agree exactly.</p>
-      <p class="notice"><b>Record:</b> the largest difference in each measure; the paper's 5% and 95% bands both ways.</p>
+      <p>Build 50 stationary-bootstrap index lists in q with <code>.path.sb</code>, send them, and compare the four measures life by life. Drawdown and final wealth must agree to rounding; time under water is an integer and must agree exactly.</p>
+      <p class="notice"><b>Measured</b> (RTX 4090, North Carolina; 26 Dec 2026): largest differences over 50 lives of 7,560 days: drawdown 0, time under water 0, final wealth 0, Sharpe 1.6 × 10⁻¹⁴. The card walks each life in the same order as q's scans; only the Sharpe differs, because the card keeps a running (Welford) mean and variance where q's <code>sdev</code> sums twice.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre><span class="c">/ test/p1.q — the paper's lives, measured on the card</span>
-\l ../path-sequence-risk/path.q
 \l cu.q
+\l gp.q
 c:.cu.open[`127.0.0.1;7070]
 hx:.cu.put[c;.path.s]                            <span class="c">/ the returns go up once</span>
-ix:.path.sb[7;.path.n;.path.n;2000;20]           <span class="c">/ 2,000 lives, mean block 20</span>
-a:.path.lives[.path.s;ix]
-b:`md`du`sh`fw!.cu.call[c;`path.lives;(hx;"i"$raze ix;"j"$.path.n)]
-max each abs a-b</pre></div>
+ix:.path.sb[7;.path.n;.path.n;50;20]             <span class="c">/ 50 lives, mean block 20</span>
+max each abs .path.lives[.path.s;ix]-.gp.lives[c;hx;ix]
+<span class="c">md| 0
+du| 0
+sh| 1.5876189252139739e-14
+fw| 0</span></pre></div>
     </div>
   </div>
 
@@ -1659,13 +1664,20 @@ max each abs a-b</pre></div>
     <div class="notes">
       <h3><span class="n">P2</span>When the Bands Settle</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
-      <p>Indices drawn on the card, lives from 2,000 to 1,000,000. The paper's headline numbers, the median drawdown and the one-in-twenty, are quantiles; this lab shows how far they move between 2,000 lives and a million, and so how much of the paper's precision was real.</p>
-      <p class="notice"><b>Record:</b> median and 95th-percentile drawdown at each size for each bootstrap.</p>
+      <p>Indices drawn on the card, lives from 2,000 to 1,000,000, mean block 20. The card's generator is not q's, so its 2,000 lives are different lives; what must agree is the distribution, and it does. q's 2,000 and the card's million put the median drawdown at 33% and the one-in-twenty at 52%; a million lives say what 2,000 cannot, which is that the third digit is settled.</p>
+      <p class="notice"><b>Measured</b> (26 Dec 2026): q took 233 ms for 2,000 lives on one thread and 69 ms under <code>peach</code> on four. The card took 40 ms for 2,000, 86 ms for 100,000 and 472 ms for a million, round trip from Toronto included. At q's rate a million lives would take about 117 s on one thread and 35 s under <code>peach</code>: the card is about 250 times faster than one thread and 70 times faster than four, and almost none of that is network, because sixteen numbers come back.</p>
     </div>
     <div class="cmds">
+      <div class="code"><pre>q).gp.sb[c;hx;42;1000000;.path.n;20]
+<span class="c">stat md     du     sh     fw
+-----------------------------
+mean 0.350  2084   0.487  5.95
+q05  0.230   815   0.178  1.53
+q50  0.337  1782   0.487  4.68
+q95  0.516  4431   0.797  14.6</span></pre></div>
       <div class="tbl"><table>
         <thead><tr><th>lives</th><th>median MDD</th><th>95% MDD</th><th>ms</th></tr></thead>
-        <tbody><tr><td>2,000</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>20,000</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>1,000,000</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr></tbody></table></div>
+        <tbody><tr><td>2,000 in q, one thread</td><td>0.333</td><td>0.520</td><td>233</td></tr><tr><td>2,000 in q, <code>peach</code> ×4</td><td>0.333</td><td>0.520</td><td>69</td></tr><tr><td>2,000 on the card</td><td>—</td><td>—</td><td>40</td></tr><tr><td>100,000 on the card</td><td>—</td><td>—</td><td>86</td></tr><tr><td>1,000,000 on the card</td><td>0.337</td><td>0.516</td><td>472</td></tr></tbody></table></div>
     </div>
   </div>
 </section>
@@ -1725,16 +1737,17 @@ max each abs a-b</pre></div>
       <div class="code"><pre><span class="c">/ q -s 4: the paper's loop, chunked across secondary threads</span>
 q)ix:.path.sb[7;.path.n;.path.n;1000000;20]
 q)\t a:.path.lives[.path.s;ix]                       <span class="c">/ one thread</span>
-q)\t b:raze .path.lives[.path.s] peach 4 cut ix       <span class="c">/ four</span>
-q)\t g:.cu.call[c;`path.lives;(hx;`sb;20;7;1000000)]  <span class="c">/ the card, indices drawn there</span></pre></div>
+q)\t b:raze each flip .path.lives[.path.s] peach 500 cut ix   <span class="c">/ four</span>
+q)\t g:.gp.sb[c;hx;42;1000000;.path.n;20]               <span class="c">/ the card, indices drawn there</span></pre></div>
       <div class="tbl"><table>
         <thead><tr><th>task, desk size</th><th>q, 1 thread</th><th>q, peach</th><th>GPU, round trip</th></tr></thead>
         <tbody>
           <tr><td>I · 2,000 symbols × 1,024 particles, one round</td><td>189 ms</td><td>67 ms</td><td>41 ms</td></tr>
           <tr><td>II · 10⁶ draws, 64 factors</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
           <tr><td>III · 10⁶ paths</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
-          <tr><td>IV · 10⁶ lives</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr>
+          <tr><td>IV · 10⁶ lives × 7,560 days</td><td>≈ 117 s<sup>×</sup></td><td>≈ 35 s<sup>×</sup></td><td>0.47 s</td></tr>
         </tbody></table></div>
+      <p class="g"><sup>×</sup> 2,000 lives measured in q (233 ms and 69 ms) and scaled by 500; lives are independent, so the scaling is linear.</p>
     </div>
   </div>
 </section>

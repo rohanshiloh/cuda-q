@@ -13,5 +13,6 @@ show max each abs a-b
 ix:.path.sb[7;.path.n;.path.n;2000;20]
 -1 "q, one thread, ms: ",string t1:system"t .path.lives[.path.s;ix]";
 -1 "q, peach, ms:      ",string t4:system"t raze each flip .path.lives[.path.s] peach 500 cut ix";
+-1 "q, the same summary from its own 2,000 lives:"; show ([] stat:`mean`q05`q50`q95),'flip {(avg x),.path.pct[.05 .5 .95;x]} each .path.lives[.path.s;ix]
 {[c;hx;R] -1 "GPU, ",string[R]," lives, ms: ",string system"t .gp.sb[c;hx;42;",string[R],";.path.n;20]"}[c;hx] each 2000 100000 1000000;
 show .gp.sb[c;hx;42;1000000;.path.n;20]
