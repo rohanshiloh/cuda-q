@@ -14,3 +14,7 @@
   `m`C`w!(1e-4*avg each f;.0001*f scov/:\:f;k#1e6)}
 / wall time of f . x in ms, and its result: system"t" cannot see a lambda's locals
 .gv.ms:{[f;x] t:.z.p; r:f . x; (`long$(.z.p-t)%1e6;r)}
+/ the same book in q under peach: the draws cut into t slices, each slice priced on its own thread, the P&L joined for the quantile
+.gv.linp:{[m;C;w;Z;t] L:.var.chol C; Zm:(count[Z] div count m) cut Z; R:(t;0N)#til count first Zm;
+  p:raze {[m;L;w;Zm;r] w mmu m+L mmu Zm[;r]}[m;L;w;Zm] peach R;
+  `VaR`ES`mean!(.var.var[.99;p];.var.es[.975;p];avg p)}
