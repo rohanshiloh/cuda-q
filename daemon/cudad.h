@@ -73,3 +73,5 @@ void path_lives(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 // Part II, daemon/ops/var.cu; Part III, daemon/ops/xva.cu
 void var_mc(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void xva_prof(Ctx&, std::vector<Arg>&, std::vector<Res>&);
+// Part V, daemon/ops/pre.cu
+void pre_cost(Ctx&, std::vector<Arg>&, std::vector<Res>&);

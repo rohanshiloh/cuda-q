@@ -22,6 +22,7 @@ static Op OPS[] = {
   {"path.lives", path_lives},                                                 // IV
   {"var.mc", var_mc},                                                         // II
   {"xva.prof", xva_prof},                                                     // III
+  {"pre.cost", pre_cost},                                                     // V
   {"time", op_time},                                                          // D1
 };
 static const size_t NOPS = sizeof OPS / sizeof OPS[0];
