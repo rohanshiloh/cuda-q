@@ -350,7 +350,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
 
   <div id="status" class="shard-note">
     <div class="note-title">What Is Measured, and What Is Not</div>
-    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. Part I's filter is built and passed A1, and Part IV's million lives passed P1 and P2. peachq's first checks (Q1) are measured too. Everything else is still the design. The connector's source is the code that ran, and so is Part I's filter, which passed A1. Parts II and III are still sketches. Every table that will hold a timing has its cells marked <span class="pend">—</span>, and every lab says what to record. When the labs run, the numbers replace the dashes and this note goes.</p>
+    <p>The building blocks are built and measured: K1–K4 passed on an RTX 4090 pod, and their numbers are in those labs. Part I's filter is built and passed A1, and Part IV's million lives passed P1 and P2. peachq's first checks (Q1) are measured too. Everything else is still the design. The connector's source is the code that ran, and so is Part I's filter, which passed A1. Parts II and III are written and wait for a pod. Every table that will hold a timing has its cells marked <span class="pend">—</span>, and every lab says what to record. When the labs run, the numbers replace the dashes and this note goes.</p>
   </div>
 
   <div class="fns"><ol>
@@ -435,7 +435,7 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
   </figure>
 
   <h3 id="ov-ops"><span class="n">1</span>The Op Table</h3>
-  <p><span class="mnote"><b>Names, not numbers.</b> q asks for the table once, on connect, and builds a dictionary from name to index. A daemon with more ops than the client knows about is fine; a call to an op the daemon lacks fails with the op's name.</span>The daemon holds an array of ops, each a name and a C function that takes a list of arguments and returns a list of results. Op 0 is <code>ops</code>, which returns the names of all the others, so q never hard-codes a number: <code>.cu.call[c;`chol;args]</code> looks the name up. The connector's own ops are <code>put</code>, <code>get</code>, <code>free</code> and the building blocks <code>normals</code>, <code>mmu</code> and <code>chol</code>. Each task adds its own, prefixed with its namespace: <code>smc.tick</code>, <code>xva.paths</code>, <code>path.lives</code>. Adding a task is a new file in <code>daemon/ops/</code>, one line in the table, and one line in <code>cu.q</code> (<a href="#src-add">Adding an Op</a>).</p>
+  <p><span class="mnote"><b>Names, not numbers.</b> q asks for the table once, on connect, and builds a dictionary from name to index. A daemon with more ops than the client knows about is fine; a call to an op the daemon lacks fails with the op's name.</span>The daemon holds an array of ops, each a name and a C function that takes a list of arguments and returns a list of results. Op 0 is <code>ops</code>, which returns the names of all the others, so q never hard-codes a number: <code>.cu.call[c;`chol;args]</code> looks the name up. The connector's own ops are <code>put</code>, <code>get</code>, <code>free</code> and the building blocks <code>normals</code>, <code>mmu</code> and <code>chol</code>. Each task adds its own, prefixed with its namespace: <code>smc.tick</code>, <code>var.mc</code>, <code>xva.prof</code>, <code>path.lives</code>. Adding a task is a new file in <code>daemon/ops/</code>, one line in the table, and one line in <code>cu.q</code> (<a href="#src-add">Adding an Op</a>).</p>
 
   <h3 id="ov-handles"><span class="n">2</span>Handles: State on the Card</h3>
   <p><span class="mnote"><b>Why handles.</b> Thirty years of daily returns is 60 kB, sent once. A million bootstrap lives over it read it a million times. Without a handle, every call would send it again.</span>An argument can be a q value, which is copied to the GPU for the call and freed after, or a <b>handle</b>, which names a buffer that is already there. <code>.cu.put</code> copies a vector or matrix to the card and returns its handle; <code>.cu.get</code> copies it back; <code>.cu.free</code> releases it. An op can also return a handle instead of data, so a chain of ops keeps its intermediate results on the card: Cholesky factors from <code>chol</code> go straight into <code>mmu</code> without crossing the tunnel. In q a handle is a short general list, <code>(`cuh;7;751;9h)</code>: a tag, the id, the element count and the type. It prints as what it is, the client can tell it from data, and unlike a dictionary it survives <code>enlist</code> unchanged.</p>
@@ -477,9 +477,11 @@ svg .ttl{font-family:var(--display);font-size:17px;font-weight:600;fill:currentC
       <tr><td>daemon/cudad.cu</td><td>the server: socket, op table, handle table, pinned buffers, one stream <span class="g">· pod</span></td></tr>
       <tr><td>daemon/ops/core.cu</td><td><code>put get free normals mmu chol</code> <span class="g">· pod</span></td></tr>
       <tr><td>daemon/ops/smc.cu</td><td>Part I: <code>smc.init smc.par smc.tick smc.cloud</code> <span class="g">· pod</span></td></tr>
-      <tr><td>daemon/ops/xva.cu</td><td>Part III: <code>xva.paths xva.expo</code> <span class="g">· pod</span></td></tr>
+      <tr><td>daemon/ops/var.cu</td><td>Part II: <code>var.mc</code> <span class="g">· pod</span></td></tr>
+      <tr><td>daemon/ops/xva.cu</td><td>Part III: <code>xva.prof</code> <span class="g">· pod</span></td></tr>
       <tr><td>daemon/ops/path.cu</td><td>Part IV: <code>path.lives</code> <span class="g">· pod</span></td></tr>
       <tr><td>gs.q · rg.q</td><td>Part I in q: the filter's wrappers, and the subscriber <span class="g">· Mac</span></td></tr>
+      <tr><td>gv.q · gx.q · gp.q</td><td>Parts II, III and IV in q: each op's wrapper <span class="g">· Mac</span></td></tr>
       <tr><td>test/</td><td>one q script per lab, each loading the paper it checks against <span class="g">· Mac</span></td></tr>
       <tr><td>Makefile</td><td><code>make mac</code> builds <code>c/cu.so</code>; <code>make pod ARCH=sm_89</code> builds <code>daemon/cudad</code></td></tr>
     </tbody></table></div>
@@ -1578,13 +1580,18 @@ max abs raze (a`strip)-b`strip               <span class="c">/ rounding only</sp
     <div class="notes">
       <h3><span class="n">V2</span>The Crossover</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
-      <p>At the paper's size, eight factors, the GPU will lose: the round trip costs more than q's whole calculation. That is a result, not a failure. Time steps 2–4 in q and through the connector, with Philox normals on the card, as the number of factors k and draws n grow, and find where the lines cross.</p>
-      <p class="notice"><b>Record:</b> the table below; the crossover n for each k.</p>
+      <p>V1 sends the moves back, and the moves are the heavy return: that is why the fit table calls VaR fair. V2 asks what happens when the pricing goes to the card too. <code>var.mc</code> takes a linear book over k factors (means, covariance, an exposure to each) and does every step on the card: the Cholesky factor, the normals, the whole k × n block of moves, the P&amp;L of every draw, the sort. Three numbers come back: VaR 99%, ES 97.5%, mean P&amp;L. The same book in q is <code>.var.chol</code>, <code>mmu</code> and <code>.var.var</code>. At eight factors and ten thousand draws the GPU should lose to the round trip; the table finds where the lines cross. The moves are kept whole on both sides, as a book with options would need them, even though a linear book could skip them.</p>
+      <p class="notice"><b>Record:</b> the exact test first (64 factors, q's normals both ways: VaR and ES to rounding), then the table; the crossover n for each k. q's normals are drawn before its clock starts; the card's are drawn on the clock.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
-        <thead><tr><th>k \ n</th><th>10⁴ q</th><th>10⁴ GPU</th><th>10⁶ q</th><th>10⁶ GPU</th></tr></thead>
-        <tbody><tr><td>8</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>64</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>512</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr></tbody></table></div>
+        <thead><tr><th>k \ n</th><th>10⁴ q</th><th>10⁴ GPU</th><th>10⁵ q</th><th>10⁵ GPU</th><th>10⁶ q</th><th>10⁶ GPU</th></tr></thead>
+        <tbody><tr><td>8</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>64</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td>512</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td>—</td><td>—</td></tr></tbody></table></div>
+      <div class="code"><pre><span class="c">/ gv.q — the book priced on the card; three numbers back</span>
+.gv.lin:{[c;m;C;w;n;seed] `VaR`ES`mean!first .cu.call[c;`var.mc;("f"$m;"f"$C;"f"$w;"j"$n;"j"$seed)]}
+<span class="c">/ the same book in q</span>
+.gv.linq:{[m;C;w;Z] L:.var.chol C; X:m+L mmu (count[Z] div count m) cut Z; p:w mmu X;
+  `VaR`ES`mean!(.var.var[.99;p];.var.es[.975;p];avg p)}</pre></div>
     </div>
   </div>
 </section>
@@ -1593,24 +1600,29 @@ max abs raze (a`strip)-b`strip               <span class="c">/ rounding only</sp
 <section class="part annot" id="part3">
   <h2>Part III — Exposure Paths</h2>
   <p class="lead"><span class="mnote"><b>The paper.</b> <a href="https://rohanshiloh.github.io/xva-ccr/xVA.html">Exposure Paths and the Price of a Counterparty</a>: Hull–White rates and GBM EURUSD simulated exactly on a quarterly grid with margin-period lags, eight trades in three netting sets, EE, ENE, PFE, CVA and the rest.</span><code>.xva.sim</code> draws 2,000 paths of the short-rate factor, its integral and the FX rate on the grid <code>.xva.U</code>, exactly, from <code>.var.z</code> normals. <code>.xva.expo</code> then revalues each netting set on each path at each date, through the automatic-differentiation tape, and the profiles feed CVA. The simulation and the plain revaluation are one thread per path; the tape, which gives every sensitivity in one backward pass, stays in q.</p>
-  <p><span class="mnote"><b>Why split there.</b> The tape records every operation for the backward pass; on a GPU it would be a different program. The profiles it consumes are just numbers, and those the card can make for a million paths.</span>Two ops. <code>xva.paths</code> takes the model's parameters and the grid and returns a handle to N paths of (x, ∫x, log FX), using the same exact transition as <code>.xva.step</code>. <code>xva.expo</code> takes that handle and the trades' terms, prices each swap and forward on each path with the Brigo–Mercurio bond formula the paper uses in <code>.xva.Gc</code>, nets, applies each CSA's threshold and MTA with its margin-period lag, and returns per netting set and date the mean positive exposure, mean negative exposure and the 97.5% quantile. Those three profiles go into <code>.xva.cvap</code> and <code>.xva.dvap</code> unchanged.</p>
+  <p><span class="mnote"><b>Why split there.</b> The tape records every operation for the backward pass; on a GPU it would be a different program. The profiles it consumes are just numbers, and those the card can make for a million paths.</span>One op, <code>xva.prof</code>, one thread a path. Each thread runs <code>.xva.step</code> along <code>.xva.U</code>, keeping x, the discount factor and the FX factor at every date; then at each quarter it prices each swap and forward with the Brigo–Mercurio bond the paper uses in <code>.xva.Gc</code>, nets them per set, does the same at the margin-period lag, and applies each CSA's threshold and MTA as <code>.xva.expo</code> does. The paths never leave the thread. What comes back is <code>.xva.prof</code>'s first five profiles per netting set and date, EE, PFE, ENE and their discounted forms: 300 numbers, whether the paths number two thousand or a million. They go into <code>.xva.cvap</code>, <code>.xva.dvap</code> and <code>.xva.fvap</code> unchanged. Haircut stresses and initial margin stay in q.</p>
+  <div class="code"><pre><span class="c">/ gx.q — the book, the CSAs and the grid as the op wants them; profiles back, finished as .xva.prof finishes them</span>
+.gx.prof:{[c;N;seed] .gx.dict .cu.call[c;`xva.prof;.gx.args[],("j"$N;"j"$seed)]}
+.gx.profz:{[c;Z] .gx.dict .cu.call[c;`xva.prof;.gx.args[],("j"$.xva.N;"j"$0;"f"$Z)]}   <span class="c">/ q's normals</span>
+.gx.cva:{[P] th:.xva.theta[.xva.ZR;.xva.S0;.xva.CDS]; {[P;th;ns] .xva.cvap[P ns;th .xva.HIX ns]}[P;th] each .xva.NS}</pre></div>
 
   <div class="lab" id="lab-x1">
     <div class="notes">
       <h3><span class="n">X1</span>The Same 2,000 Paths</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
-      <p>Pass <code>xva.paths</code> the very normals <code>.xva.sim</code> uses, and compare paths, then profiles, then CVA. The paths must agree to rounding; EE and ENE to rounding; PFE exactly where no two paths tie at the quantile.</p>
-      <p class="notice"><b>Record:</b> the largest path difference; the largest EE difference per netting set; CVA both ways for ACME, BOREAL and CORVO.</p>
+      <p>Send <code>xva.prof</code> the very normals <code>.xva.sim</code> uses for seed 17, 4.8 MB of them, and compare the five profiles, then CVA. EE and ENE must agree to rounding; PFE exactly where no two paths tie at the quantile.</p>
+      <p class="notice"><b>Record:</b> the largest difference in each profile per netting set; CVA both ways for ACME, BOREAL and CORVO; q's time for the three profiles, tape included.</p>
     </div>
     <div class="cmds">
       <div class="code"><pre><span class="c">/ test/x1.q — the paper's paths, then the paper's CVA from GPU profiles</span>
-\l ../xva-ccr/xva.q
 \l cu.q
+\l gx.q
 c:.cu.open[`127.0.0.1;7070]
-M:count .xva.U; Z:.var.z[1;3*M*.xva.N]          <span class="c">/ the draws .xva.sim[1] uses</span>
-P:first .cu.call[c;`xva.paths;(.xva.A;.xva.SIG;.xva.U;"j"$.xva.N;Z)]
-E:.cu.call[c;`xva.expo;(P;.xva.TR;.xva.CSA)]    <span class="c">/ EE ENE PFE per set, per date</span>
-.xva.load 1                                      <span class="c">/ the q run, for comparison</span></pre></div>
+th:.xva.theta[.xva.ZR;.xva.S0;.xva.CDS]
+M:count .xva.U; Z:.var.z[17;3*M*.xva.N]         <span class="c">/ the draws .xva.load 17 used</span>
+Q:.xva.NS!{[th;ns] .xva.prof[th;ns;.xva.CSA ns]}[th] each .xva.NS
+G:.gx.profz[c;Z]
+flip `q`gpu!(.gx.cva Q;.gx.cva G)</pre></div>
     </div>
   </div>
 
@@ -1619,7 +1631,7 @@ E:.cu.call[c;`xva.expo;(P;.xva.TR;.xva.CSA)]    <span class="c">/ EE ENE PFE per
       <h3><span class="n">X2</span>A Million Paths</h3>
       <div class="where">Run in <span class="tag tsh">Q</span></div>
       <p>The reason for the part. With Philox normals on the card, run 2,000, 20,000, 200,000 and 1,000,000 paths and watch the PFE profile and CVA settle. At 2,000 paths the 97.5% quantile is read from the 50 worst; at a million, from 25,000.</p>
-      <p class="notice"><b>Record:</b> CVA and peak PFE per netting set at each N, with the standard error of CVA from 20 seeds; time per N, both ops.</p>
+      <p class="notice"><b>Record:</b> CVA and peak PFE per netting set at each N; the spread of one run's CVA over 20 seeds at 20,000 and 1,000,000 paths; time per N.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
@@ -1716,12 +1728,12 @@ q95  0.516  4431   0.797  14.6</span></pre></div>
       <h3><span class="n">D2</span>4090 against A100</h3>
       <div class="where">Run in <span class="tag tany">POD</span>, twice</div>
       <p>The same kernels, on a 4090 pod and then on an A100 pod, in double and in single precision (<code>make pod PREC=float</code>). The 4090 should win in float and lose in double; how much it loses is the number this lab is for. Run A1, K3 and V1 again in float to see what single precision costs in agreement with q.</p>
-      <p class="notice"><b>Record:</b> kernel time for <code>smc.tick</code> (S = 2,000, N = 1,024), <code>xva.paths</code> (10⁶ paths) and <code>path.lives</code> (10⁶ lives), four ways each.</p>
+      <p class="notice"><b>Record:</b> kernel time for <code>smc.tick</code> (S = 2,000, N = 1,024), <code>xva.prof</code> (10⁶ paths) and <code>path.lives</code> (10⁶ lives), four ways each.</p>
     </div>
     <div class="cmds">
       <div class="tbl"><table>
         <thead><tr><th>kernel, ms</th><th>4090 double</th><th>4090 float</th><th>A100 double</th><th>A100 float</th></tr></thead>
-        <tbody><tr><td><code>smc.tick</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td><code>xva.paths</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td><code>path.lives</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr></tbody></table></div>
+        <tbody><tr><td><code>smc.tick</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td><code>xva.prof</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr><tr><td><code>path.lives</code></td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td><td class="pend">—</td></tr></tbody></table></div>
     </div>
   </div>
   <div class="lab" id="lab-d3">
