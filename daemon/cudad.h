@@ -38,6 +38,7 @@ struct Res {
 struct Ctx {
   cudaStream_t stream{}; cublasHandle_t blas{}; cusolverDnHandle_t solver{}; curandGenerator_t rng{};
   std::unordered_map<uint32_t, Arg> handles; uint32_t next = 1;
+  int prec = 64;                     // working precision of path.lives, var.mc, xva.prof, pre.cost: 64 or 32 (Lab F1)
 };
 
 struct OpError : std::runtime_error { using std::runtime_error::runtime_error; };
@@ -61,6 +62,7 @@ void op_free(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void op_normals(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void op_mmu(Ctx&, std::vector<Arg>&, std::vector<Res>&);
 void op_chol(Ctx&, std::vector<Arg>&, std::vector<Res>&);
+void op_prec(Ctx&, std::vector<Arg>&, std::vector<Res>&);   // set the working precision, 64 or 32; returns the old one
 
 // Part I, daemon/ops/smc.cu
 void smc_init(Ctx&, std::vector<Arg>&, std::vector<Res>&);

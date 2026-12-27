@@ -13,6 +13,9 @@
 .cu.get :{[c;h] first .cu.call[c;`get;enlist h]}
 .cu.free:{[c;h] .cu.call[c;`free;enlist h];}
 
+/ the working precision of path.lives, var.mc, xva.prof and pre.cost: 64 (the reference) or 32 (Lab F1); returns the old one
+.cu.prec:{[c;b] first .cu.call[c;`prec;enlist "j"$b]}
+
 / the building blocks
 .cu.normals:{[c;seed;n] first .cu.call[c;`normals;"j"$(seed;n)]}
 .cu.mmu    :{[c;A;B] first .cu.call[c;`mmu;(A;B)]}                       / A or B may be handles

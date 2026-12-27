@@ -11,6 +11,7 @@
 //     K   ticks in the horizon        N   paths        Z1 Z2 (K x N each), U0 (N): q's draws, for the exact test
 //   -> mean, sd, 5%, 50% and 95% of the shortfall in bps, one of each per configuration
 // All configurations see the same paths (common random numbers), so their differences are not noise.
+// Under prec 32 each path is walked in floats (Lab F1); the shortfall, its sort and its moments are taken in doubles.
 #include "../cudad.h"
 #include <curand_kernel.h>
 #include <thrust/device_ptr.h>
@@ -28,40 +29,59 @@ __constant__ PP Pc;
 __constant__ Cfg Cc[CMAX];
 
 struct Sq { double mu; __host__ __device__ double operator()(double x) const { return (x - mu) * (x - mu); } };
-__device__ inline double sh(double x) { return .5 * (exp(x) - exp(-x)); }
+template <typename T> __device__ inline T sh(T x) { return T(.5) * (exp(x) - exp(-x)); }
+template <typename T> struct Rng;
+template <> struct Rng<double> {
+  __device__ static double u(curandStatePhilox4_32_10_t* r) { return curand_uniform_double(r); }
+  __device__ static void n2(curandStatePhilox4_32_10_t* r, double& a, double& b) { double2 z = curand_normal2_double(r); a = z.x; b = z.y; } };
+template <> struct Rng<float> {
+  __device__ static float u(curandStatePhilox4_32_10_t* r) { return curand_uniform(r); }
+  __device__ static void n2(curandStatePhilox4_32_10_t* r, float& a, float& b) { float2 z = curand_normal2(r); a = z.x; b = z.y; } };
 
-__global__ void paths(int nc, int K, long long N, unsigned long long seed, const double* U, const double* SG,
-                      const double* CU, const double* Z1, const double* Z2, const double* U0, double* out) {
+// T: double, the reference, or float under prec 32 (Lab F1). Literals are written T(...) so nothing is promoted to double.
+template <typename T>
+__global__ void paths(int nc, int K, long long N, unsigned long long seed, const T* U, const T* SG,
+                      const T* CU, const double* Z1, const double* Z2, const double* U0, double* out) {
   long long p = (long long)blockIdx.x * blockDim.x + threadIdx.x; if (p >= N) return;
-  const double h = .5 * Pc.sv * Pc.sv, cuK = CU[K - 1];
+  const T sv = T(Pc.sv), h = T(.5) * sv * sv, cuK = CU[K - 1], S0 = T(Pc.S0), hs = T(Pc.hs), ad = T(Pc.ad), dec = T(Pc.dec);
+  const T v0 = T(Pc.v0), ik = T(Pc.ik), lot = T(Pc.lot);
   for (int c = 0; c < nc; c++) {
-    const Cfg g = Cc[c];
+    const Cfg g = Cc[c]; const T Q = T(g.Q), ga = T(g.a);
     curandStatePhilox4_32_10_t r; if (!Z1) curand_init(seed, (unsigned long long)p, 0, &r);   // the same paths for every c
-    double u0 = Z1 ? U0[p] : curand_uniform_double(&r);
-    double m = Pc.S0, imp = 0, a = Pc.alpha * (2 * u0), done = 0, paid = 0;
-    double sK = g.kind == 3 ? sh(g.a * K) : 1;
+    T u0 = Z1 ? T(U0[p]) : Rng<T>::u(&r);
+    // In doubles the mid m and the cash paid are tracked as pre.q does. In floats that loses the answer: the
+    // shortfall is a few basis points of a price near S0, and paid / Q - S0 subtracts two numbers that agree in
+    // their first five digits (Lab F1 found a bias of 0.07 bps). So in floats the mid is kept as dm = m / S0 - 1
+    // and the cost as the sum of q (dm + hs / S0): the same algebra, with the large part taken out first.
+    const bool rel = sizeof(T) == 4; const T hr = hs / S0;
+    T m = S0, dm = 0, imp = 0, a = T(Pc.alpha) * (T(2) * u0), done = 0, paid = 0;
+    T sK = g.kind == 3 ? sh(ga * T(K)) : T(1);
     for (int k = 0; k < K; k++) {
-      double z1, z2;
-      if (Z1) { z1 = Z1[(size_t)k * N + p]; z2 = Z2[(size_t)k * N + p]; }
-      else { double2 z = curand_normal2_double(&r); z1 = z.x; z2 = z.y; }
-      a = Pc.ad * a;                                                  // the signal decays
-      double rev = imp * (Pc.dec - 1); imp = imp + rev;               // impact fades
-      m = m * (1 + ((SG[k] * z1) + ((1e-6 * a) + 1e-4 * rev)));       // the mid moves: noise, drift, fading
-      double V = (Pc.v0 * U[k]) * exp((Pc.sv * z2) - h);              // the tape this tick
-      double q;
+      T z1, z2, Uk = U[k];
+      if (Z1) { z1 = T(Z1[(size_t)k * N + p]); z2 = T(Z2[(size_t)k * N + p]); }
+      else Rng<T>::n2(&r, z1, z2);
+      a = ad * a;                                                     // the signal decays
+      T rev = imp * (dec - T(1)); imp = imp + rev;                    // impact fades
+      T r1 = (SG[k] * z1) + ((T(1e-6) * a) + T(1e-4) * rev);       // the mid moves: noise, drift, fading
+      if (rel) dm = dm + r1 + dm * r1; else m = m * (T(1) + r1);
+      T V = (v0 * Uk) * exp((sv * z2) - h);                           // the tape this tick
+      T q;
       switch (g.kind) {                                               // the child this tick
-        case 0: q = (g.Q * ((1 + k) / (double)K)) - done; break;     // TWAP: on the clock
-        case 1: q = (g.Q * (CU[k] / cuK)) - done; break;             // VWAP: on the expected volume
-        case 2: q = g.a * V; break;                                   // POV: a share of the tape
-        default: q = g.Q * ((sh(g.a * (K - k)) - sh(g.a * (K - k - 1))) / sK); break;   // Almgren–Chriss
+        case 0: q = (Q * (T(1 + k) / T(K))) - done; break;           // TWAP: on the clock
+        case 1: q = (Q * (CU[k] / cuK)) - done; break;            // VWAP: on the expected volume
+        case 2: q = ga * V; break;                                    // POV: a share of the tape
+        default: q = Q * ((sh(ga * T(K - k)) - sh(ga * T(K - k - 1))) / sK); break;   // Almgren–Chriss
       }
-      q = fmax(0.0, fmin(q, g.Q - done));
-      if (k == K - 1) q = g.Q - done;                                 // whatever is left crosses at the end
-      paid = paid + q * (m + Pc.hs); done = done + q;                 // take the far touch
-      double di = (Pc.ik * (q / Pc.lot)) / U[k];                      // and move the price, in bps
-      m = m * (1 + 1e-4 * di); imp = imp + di;
+      q = fmax(T(0), fmin(q, Q - done));
+      if (k == K - 1) q = Q - done;                                   // whatever is left crosses at the end
+      if (rel) paid = paid + q * (dm + hr); else paid = paid + q * (m + hs);   // take the far touch
+      done = done + q;
+      T di = (ik * (q / lot)) / Uk;                                   // and move the price, in bps
+      T r2 = T(1e-4) * di;
+      if (rel) dm = dm + r2 + dm * r2; else m = m * (T(1) + r2);
+      imp = imp + di;
     }
-    out[(size_t)c * N + p] = 1e4 * (((paid / g.Q) - Pc.S0) / Pc.S0);
+    out[(size_t)c * N + p] = rel ? 1e4 * (double)(paid / Q) : 1e4 * (((double)(paid / Q) - Pc.S0) / Pc.S0);
   }
 }
 }  // namespace
@@ -94,8 +114,13 @@ void pre_cost(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
   CK(cudaMemcpyToSymbolAsync(Pc, &pp, sizeof pp, 0, cudaMemcpyHostToDevice, cx.stream));
   CK(cudaMemcpyToSymbolAsync(Cc, cf.data(), sizeof(Cfg) * nc, 0, cudaMemcpyHostToDevice, cx.stream));
   bool z = in.size() == 8;
-  paths<<<(unsigned)((N + 127) / 128), 128, 0, cx.stream>>>(nc, (int)K, N, (unsigned long long)seed, dU, dSG, dCU,
-      z ? in[5].F() : nullptr, z ? in[6].F() : nullptr, z ? in[7].F() : nullptr, dO);
+  const double *Z1 = z ? in[5].F() : nullptr, *Z2 = z ? in[6].F() : nullptr, *U0 = z ? in[7].F() : nullptr;
+  float* fb = nullptr;
+  if (cx.prec == 32) {                             // the curve, its volatility and running volume, in floats
+    std::vector<float> f(3 * K); for (long long k = 0; k < K; k++) { f[k] = (float)U[k]; f[K + k] = (float)SG[k]; f[2 * K + k] = (float)CU[k]; }
+    CK(cudaMalloc(&fb, f.size() * 4)); CK(cudaMemcpy(fb, f.data(), f.size() * 4, cudaMemcpyHostToDevice));
+    paths<float><<<(unsigned)((N + 127) / 128), 128, 0, cx.stream>>>(nc, (int)K, N, (unsigned long long)seed, fb, fb + K, fb + 2 * K, Z1, Z2, U0, dO);
+  } else paths<double><<<(unsigned)((N + 127) / 128), 128, 0, cx.stream>>>(nc, (int)K, N, (unsigned long long)seed, dU, dSG, dCU, Z1, Z2, U0, dO);
   CK(cudaGetLastError());
   std::vector<double> mean(nc), sd(nc), q05(nc), q50(nc), q95(nc);
   auto pol = thrust::cuda::par.on(cx.stream);
@@ -110,7 +135,7 @@ void pre_cost(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
     CK(cudaStreamSynchronize(cx.stream));
     mean[c] = mu; sd[c] = sqrt(ss / (N - 1)); q05[c] = v[0]; q50[c] = v[1]; q95[c] = v[2];
   }
-  cudaFree(dU); cudaFree(dSG); cudaFree(dCU); cudaFree(dO);
+  cudaFree(dU); cudaFree(dSG); cudaFree(dCU); cudaFree(dO); if (fb) cudaFree(fb);
   for (auto* v : { &mean, &sd, &q05, &q50, &q95 }) {
     Res r; r.t = T_F; r.rank = 1; r.r = (uint32_t)nc; r.host.resize(nc * 8); memcpy(r.host.data(), v->data(), nc * 8); out.push_back(std::move(r));
   }

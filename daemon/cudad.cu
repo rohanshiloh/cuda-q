@@ -25,6 +25,7 @@ static Op OPS[] = {
   {"xva.prof", xva_prof},                                                     // III
   {"pre.cost", pre_cost},                                                     // V
   {"time", op_time},                                                          // D1
+  {"prec", op_prec},                                                          // F1
 };
 static const size_t NOPS = sizeof OPS / sizeof OPS[0];
 

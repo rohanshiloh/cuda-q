@@ -97,3 +97,12 @@ void op_chol(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
   for (int b = 0; b < nb; b++) if (hinfo[b]) { cudaFree(L); throw OpError("matrix " + std::to_string(b) + " is not positive definite"); }
   out.push_back(res_dev(T_F, 1, (uint32_t)n, 0, L, cx.stream)); cudaFree(L);
 }
+
+// prec 32 | 64: the working precision of path.lives, var.mc, xva.prof and pre.cost from now on. The answer is the old one.
+// 64 is the reference, checked against q to twelve digits; 32 is stage two of Lab F1, the same kernels in floats.
+void op_prec(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
+  need(in.size() == 1 && in[0].rank == 0, "prec takes one atom, 32 or 64");
+  long long p = in[0].t == -T_F ? (long long)in[0].v.f : in[0].v.j;
+  need(p == 32 || p == 64, "prec: 32 or 64");
+  out.push_back(res_atom_j(cx.prec)); cx.prec = (int)p;
+}

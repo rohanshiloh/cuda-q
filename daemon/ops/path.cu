@@ -10,7 +10,8 @@
 //   path.lives x seed R L b [kind]  the indices drawn on the card; nothing but x goes up. kind, as path.q has them:
 //                                   0 stationary (Politis–Romano, mean block b; the default), 1 IID (Efron),
 //                                   2 moving blocks (Kunsch, fixed b, no wrap), 3 circular blocks (fixed b, wrapping)
-//                                   -> for each of md du sh fw: mean, 5%, 50%, 95% (12 numbers): Lab P2
+//                                   -> for each of md du sh fw: mean, 5%, 50%, 95% (16 numbers): Lab P2
+// Under prec 32 the lives are walked in floats (Lab F1); the summaries are still taken in doubles.
 #include "../cudad.h"
 #include <curand_kernel.h>
 #include <thrust/device_ptr.h>
@@ -18,43 +19,52 @@
 #include <thrust/reduce.h>
 
 namespace {
+// T is the working precision: double (the reference, checked against q) or float (stage two, see prec in core.cu)
+template <typename T> struct Life { T W = 1, hi = 1, md = 0, mean = 0, m2 = 0; long long last = -1, du = 0, n = 0; };
 // one life: walk its returns in order, keep wealth, its high, the deepest fall, the longest spell under
-struct Life { double W = 1, hi = 1, md = 0, mean = 0, m2 = 0; long long last = -1, du = 0, n = 0; };
-__device__ inline void step(Life& a, double r, long long d) {
-  a.W *= 1 + r;
+template <typename T> __device__ inline void step(Life<T>& a, T r, long long d) {
+  a.W *= T(1) + r;
   if (a.W >= a.hi) { a.hi = a.W; a.last = d; }                  // at a high: q's ?[W<maxs 1|W;-1;i]
-  else { double f = 1 - a.W / a.hi; if (f > a.md) a.md = f; }
+  else { T f = T(1) - a.W / a.hi; if (f > a.md) a.md = f; }
   long long u = d - a.last; if (u > a.du) a.du = u;
-  a.n++; double dl = r - a.mean; a.mean += dl / a.n; a.m2 += dl * (r - a.mean);   // Welford, for sdev
+  a.n++; T dl = r - a.mean; a.mean += dl / T(a.n); a.m2 += dl * (r - a.mean);   // Welford, for sdev
 }
-__device__ inline void finish(const Life& a, double* out, size_t R, size_t k) {
-  double sd = sqrt(a.m2 / (a.n - 1));
-  out[k] = a.md; out[R + k] = (double)a.du; out[2 * R + k] = sqrt(252.0) * a.mean / sd; out[3 * R + k] = a.W;
+template <typename T> __device__ inline void finish(const Life<T>& a, double* out, size_t R, size_t k) {
+  T sd = sqrt(a.m2 / T(a.n - 1));
+  out[k] = a.md; out[R + k] = (double)a.du; out[2 * R + k] = sqrt(T(252)) * a.mean / sd; out[3 * R + k] = a.W;
 }
 
-__global__ void lives_ix(const double* x, const int* ix, long long R, long long L, double* out) {
+template <typename T> __global__ void lives_ix(const double* x, const int* ix, long long R, long long L, double* out) {
   long long k = (long long)blockIdx.x * blockDim.x + threadIdx.x; if (k >= R) return;
-  Life a; const int* p = ix + k * L;
-  for (long long d = 0; d < L; d++) step(a, x[p[d]], d);
+  Life<T> a; const int* p = ix + k * L;
+  for (long long d = 0; d < L; d++) step(a, (T)x[p[d]], d);
   finish(a, out, (size_t)R, (size_t)k);
 }
 
-// a uniform day in [0, m): curand_uniform_double is in (0, 1], so the top end folds back
-__device__ inline long long day(curandStatePhilox4_32_10_t* r, long long m) { return (long long)(curand_uniform_double(r) * m) % m; }
-__global__ void lives_bs(const double* x, long long n, unsigned long long seed, long long R, long long L, double b, int kind, double* out) {
+// a uniform in (0, 1], in the working precision
+template <typename T> __device__ inline T unif(curandStatePhilox4_32_10_t* r);
+template <> __device__ inline double unif<double>(curandStatePhilox4_32_10_t* r) { return curand_uniform_double(r); }
+template <> __device__ inline float unif<float>(curandStatePhilox4_32_10_t* r) { return curand_uniform(r); }
+// a uniform day in [0, m): the uniform is in (0, 1], so the top end folds back
+template <typename T> __device__ inline long long day(curandStatePhilox4_32_10_t* r, long long m) { return (long long)(unif<T>(r) * T(m)) % m; }
+// xs: the returns, already in the working precision
+template <typename T> __global__ void lives_bs(const T* x, long long n, unsigned long long seed, long long R, long long L, double b, int kind, double* out) {
   long long k = (long long)blockIdx.x * blockDim.x + threadIdx.x; if (k >= R) return;
   curandStatePhilox4_32_10_t r; curand_init(seed, (unsigned long long)k, 0, &r);
-  Life a; double pj = 1.0 / b; long long B = (long long)b, j = 0;
+  Life<T> a; T pj = T(1.0 / b); long long B = (long long)b, j = 0;
   for (long long d = 0; d < L; d++) {
     switch (kind) {
-      case 0: j = (d == 0 || curand_uniform_double(&r) < pj) ? day(&r, n) : (j + 1) % n; break;   // .path.sb: new block w.p. 1/b
-      case 1: j = day(&r, n); break;                                                             // .path.iid: any day
-      case 2: j = (d % B == 0) ? day(&r, n - B + 1) : j + 1; break;                              // .path.mbb: blocks of b inside the history
-      default: j = (d % B == 0) ? day(&r, n) : (j + 1) % n; break;                               // .path.cbb: blocks of b, wrapping
+      case 0: j = (d == 0 || unif<T>(&r) < pj) ? day<T>(&r, n) : (j + 1) % n; break;           // .path.sb: new block w.p. 1/b
+      case 1: j = day<T>(&r, n); break;                                                        // .path.iid: any day
+      case 2: j = (d % B == 0) ? day<T>(&r, n - B + 1) : j + 1; break;                         // .path.mbb: blocks of b inside the history
+      default: j = (d % B == 0) ? day<T>(&r, n) : (j + 1) % n; break;                          // .path.cbb: blocks of b, wrapping
     }
     step(a, x[j], d);
   }
   finish(a, out, (size_t)R, (size_t)k);
+}
+__global__ void to_float(const double* a, float* b, size_t n) {
+  size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; if (i < n) b[i] = (float)a[i];
 }
 }  // namespace
 
@@ -69,7 +79,8 @@ void path_lives(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
     std::vector<int> h(m); CK(cudaMemcpy(h.data(), in[1].dev, m * 4, cudaMemcpyDeviceToHost));
     for (int v : h) need(v >= 0 && v < n, "path.lives: an index is out of range");
     double* d; CK(cudaMalloc(&d, (size_t)4 * R * 8));
-    lives_ix<<<(unsigned)((R + 255) / 256), 256, 0, cx.stream>>>(X.F(), (const int*)in[1].dev, R, L, d);
+    if (cx.prec == 32) lives_ix<float><<<(unsigned)((R + 255) / 256), 256, 0, cx.stream>>>(X.F(), (const int*)in[1].dev, R, L, d);
+    else lives_ix<double><<<(unsigned)((R + 255) / 256), 256, 0, cx.stream>>>(X.F(), (const int*)in[1].dev, R, L, d);
     CK(cudaGetLastError());
     for (int j = 0; j < 4; j++) out.push_back(res_dev(T_F, 1, (uint32_t)R, 0, d + (size_t)j * R, cx.stream));
     cudaFree(d); return;
@@ -82,7 +93,12 @@ void path_lives(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
   need(R > 0 && R <= 100000000 && L > 1 && b >= 1, "path.lives: 0 < R <= 1e8, L > 1, b >= 1");
   need(kind < 2 || (b == floor(b) && b <= n), "path.lives: block bootstraps need a whole b, at most count x");
   double* d; CK(cudaMalloc(&d, (size_t)4 * R * 8));
-  lives_bs<<<(unsigned)((R + 255) / 256), 256, 0, cx.stream>>>(X.F(), n, (unsigned long long)seed, R, L, b, kind, d);
+  if (cx.prec == 32) {
+    float* xf; CK(cudaMalloc(&xf, (size_t)n * 4));
+    to_float<<<(unsigned)((n + 255) / 256), 256, 0, cx.stream>>>(X.F(), xf, (size_t)n);
+    lives_bs<float><<<(unsigned)((R + 255) / 256), 256, 0, cx.stream>>>(xf, n, (unsigned long long)seed, R, L, b, kind, d);
+    CK(cudaStreamSynchronize(cx.stream)); cudaFree(xf);
+  } else lives_bs<double><<<(unsigned)((R + 255) / 256), 256, 0, cx.stream>>>(X.F(), n, (unsigned long long)seed, R, L, b, kind, d);
   CK(cudaGetLastError());
   // summarise on the card: sort each measure, read the mean and three quantiles (nearest rank, as .path.pct)
   std::vector<double> s(16);

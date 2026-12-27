@@ -6,6 +6,7 @@
 //                               -> VaR 99%, ES 97.5%, mean P&L       (.var.var, .var.es and avg, as var.q has them)
 // Every step q does is done here too: the Cholesky factor (cuSOLVER), the normals (cuRAND Philox),
 // the k x n moves X (cuBLAS dgemm, kept whole, as a non-linear book would need them), the P&L (dgemv), the sort.
+// Under prec 32 every step runs in floats (spotrf, sgemm, sgemv); only the sums are kept in doubles. Lab F1.
 #include "../cudad.h"
 #include <thrust/device_ptr.h>
 #include <thrust/sort.h>
@@ -20,6 +21,17 @@ __global__ void lower_only(double* L, int k) {           // row-major view: zero
 __global__ void add_mean(double* X, const double* m, long long k, long long n) {
   long long q = (long long)blockIdx.x * blockDim.x + threadIdx.x; if (q >= k * n) return;
   X[q] += m[q / n];
+}
+__global__ void add_mean_f(float* X, const double* m, long long k, long long n) {
+  long long q = (long long)blockIdx.x * blockDim.x + threadIdx.x; if (q >= k * n) return;
+  X[q] += (float)m[q / n];
+}
+__global__ void lower_only_f(float* L, int k) {
+  int i = blockIdx.x, j = threadIdx.x + blockIdx.y * blockDim.x;
+  if (i < k && j < k && j > i) L[(size_t)i * k + j] = 0;
+}
+__global__ void d2f(const double* a, float* b, size_t n) {
+  size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; if (i < n) b[i] = (float)a[i];
 }
 long long tail(double a, long long n) { return (long long)ceil(-1e-9 + n * (1 - a)); }   // .var.m
 }  // namespace
@@ -36,6 +48,37 @@ void var_mc(Ctx& cx, std::vector<Arg>& in, std::vector<Res>& out) {
   need(n >= 100 && k * n <= 1500000000LL, "var.mc: n >= 100 and k*n at most 1.5e9");
   if (in.size() == 6) need(in[5].t == T_F && (long long)in[5].count() == k * n, "var.mc: Z must hold k*n floats");
 
+  if (cx.prec == 32) {                                     // stage two: the same steps in floats (Lab F1)
+    float *L, *Z = nullptr, *X, *p, *w; int *info; size_t kk = (size_t)k * k, kn = (size_t)k * n;
+    CK(cudaMalloc(&L, kk * 4)); CK(cudaMalloc(&X, kn * 4)); CK(cudaMalloc(&p, (size_t)n * 4)); CK(cudaMalloc(&w, (size_t)k * 4)); CK(cudaMalloc(&info, 4));
+    d2f<<<(unsigned)((kk + 255) / 256), 256, 0, cx.stream>>>(C.F(), L, kk);
+    d2f<<<(unsigned)((k + 255) / 256), 256, 0, cx.stream>>>(W.F(), w, (size_t)k);
+    int lw; CS(cusolverDnSpotrf_bufferSize(cx.solver, CUBLAS_FILL_MODE_UPPER, (int)k, L, (int)k, &lw));
+    float* wk; CK(cudaMalloc(&wk, (size_t)lw * 4));
+    CS(cusolverDnSpotrf(cx.solver, CUBLAS_FILL_MODE_UPPER, (int)k, L, (int)k, wk, lw, info));
+    int hinfo; CK(cudaMemcpyAsync(&hinfo, info, 4, cudaMemcpyDeviceToHost, cx.stream)); CK(cudaStreamSynchronize(cx.stream));
+    cudaFree(wk); cudaFree(info);
+    if (hinfo != 0) { cudaFree(L); cudaFree(X); cudaFree(p); cudaFree(w); throw OpError("var.mc: C is not positive definite in floats"); }
+    lower_only_f<<<dim3((unsigned)k, (unsigned)((k + 255) / 256)), 256, 0, cx.stream>>>(L, (int)k);
+    CK(cudaMalloc(&Z, (kn + 1) * 4));
+    if (in.size() == 6) d2f<<<(unsigned)((kn + 255) / 256), 256, 0, cx.stream>>>(in[5].F(), Z, kn);
+    else { CR(curandSetPseudoRandomGeneratorSeed(cx.rng, (unsigned long long)seed));
+           CR(curandSetGeneratorOffset(cx.rng, 0)); CR(curandGenerateNormal(cx.rng, Z, kn + (kn & 1), 0.0f, 1.0f)); }
+    const float one = 1, zero = 0;
+    CB(cublasSgemm(cx.blas, CUBLAS_OP_N, CUBLAS_OP_N, (int)n, (int)k, (int)k, &one, Z, (int)n, L, (int)k, &zero, X, (int)n));
+    add_mean_f<<<(unsigned)((kn + 255) / 256), 256, 0, cx.stream>>>(X, M.F(), k, n);
+    CB(cublasSgemv(cx.blas, CUBLAS_OP_N, (int)n, (int)k, &one, X, (int)n, w, 1, &zero, p, 1));
+    thrust::device_ptr<float> d(p);
+    double s = thrust::reduce(thrust::cuda::par.on(cx.stream), d, d + n, 0.0);       // sums kept in doubles
+    thrust::sort(thrust::cuda::par.on(cx.stream), d, d + n);
+    long long m99 = tail(.99, n), m975 = tail(.975, n);
+    double es = thrust::reduce(thrust::cuda::par.on(cx.stream), d, d + m975, 0.0); float v99;
+    CK(cudaMemcpyAsync(&v99, p + (m99 - 1), 4, cudaMemcpyDeviceToHost, cx.stream)); CK(cudaStreamSynchronize(cx.stream));
+    cudaFree(Z); cudaFree(L); cudaFree(X); cudaFree(p); cudaFree(w);
+    double r[3] = { -(double)v99, -es / m975, s / n };
+    Res q; q.t = T_F; q.rank = 1; q.r = 3; q.host.resize(24); memcpy(q.host.data(), r, 24); out.push_back(std::move(q));
+    return;
+  }
   double *L, *Z = nullptr, *X, *p; int *info; size_t kk = (size_t)k * k, kn = (size_t)k * n;
   CK(cudaMalloc(&L, kk * 8)); CK(cudaMalloc(&X, kn * 8)); CK(cudaMalloc(&p, (size_t)n * 8)); CK(cudaMalloc(&info, 4));
   CK(cudaMemcpyAsync(L, C.dev, kk * 8, cudaMemcpyDeviceToDevice, cx.stream));
