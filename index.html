@@ -2,12 +2,15 @@
 <title>General-Purpose GPU Compute from q/KDB+</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;1,500;1,600&family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
+/* if EB Garamond cannot load, use Hoefler Text's regular cut for every weight: its only bold is Black */
+@font-face{font-family:"Garamond Fallback";font-style:normal;font-weight:100 900;src:local("HoeflerText-Regular"),local("Hoefler Text")}
+@font-face{font-family:"Garamond Fallback";font-style:italic;font-weight:100 900;src:local("HoeflerText-Italic"),local("Hoefler Text Italic")}
 /* Layout: one sheet with wide margins. Overview (diagram + tables) → Run it (two columns) → Benchmarks → Labs (notes left, commands right) → Production → References */
 :root{
   --bg:#eceff3; --sheet:#ffffff; --fg:#18212b; --muted:#5f6c7a; --line:#dfe4ea;
   --accent:#1d5c9e; --s0:#1d5c9e; --s1:#9a3a8a; --sh:#18808a; --sig:#b5651d;
   --s0-bg:#eef4fb; --s1-bg:#f8eef6; --code-bg:#f2f5f8; --ok:#1e7a4c; --ok-bg:#e3f3ea; --bad:#b3261e; --bad-bg:#fbe9e7;
-  --display:"EB Garamond","Hoefler Text",Baskerville,Georgia,serif;
+  --display:"EB Garamond","Garamond Fallback","Hoefler Text",Baskerville,Georgia,serif;
   --sans:"Schibsted Grotesk",-apple-system,"Segoe UI",sans-serif;
   --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
 }
@@ -279,7 +282,7 @@ ol.steps{margin:.5em 0 1em 1.4em;padding:0} ol.steps li{margin:.45em 0}
 </style>
 <div class="sheet">
 <header>
-  <div class="titleblock"><div class="kicker">A Companion to the MCMC, Weights and Risk Papers</div><h1>General-Purpose GPU Compute from <span style="font-variant-caps:normal;font-feature-settings:normal">q/KDB+</span><span class="subtitle">Monte Carlo, Linear Algebra and Particle Filters on a GPU</span></h1><div class="byline"><a href="https://rohanshiloh.github.io/cuda-q/">rohanshiloh.github.io/cuda-q</a></div></div>
+  <div class="titleblock"><div class="kicker">A Companion to the MCMC, Weights and Risk Papers</div><h1>General-Purpose GPU Compute from <span style="font-variant-caps:normal;font-feature-settings:normal">q/KDB+</span><span class="subtitle">Monte Carlo, Linear Algebra and Particle Filters on a GPU</span></h1><div class="byline"><a href="https://rohanshiloh.github.io/cuda-q/">rohanshiloh.github.io/cuda-q</a></div><style>.hwtri{margin:18px 0 0;padding:12px 18px 12px 16px;border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 4%,transparent);border-radius:0 6px 6px 0;width:fit-content;max-width:100%;box-sizing:border-box}.hwtri .q-head{font-family:var(--sans);font-size:10.5px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}.hwtri ol{list-style:none;margin:0;padding:0}.hwtri li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;margin:0;font-family:var(--display);font-size:17px;line-height:1.5;text-align:left}.hwtri .q-n{width:2.1em;text-align:right;font-size:14px;letter-spacing:.08em;color:var(--muted)}.hwtri .q-t{font-style:italic;color:var(--fg);text-decoration:none}.hwtri a.q-t{border-bottom:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}.hwtri a.q-t:hover{color:var(--accent);border-bottom-color:var(--accent)}.hwtri .q-p{font-family:var(--sans);font-size:11.5px;color:var(--muted)}.hwtri .cur .q-t{font-weight:600}.hwtri .cur .q-n{color:var(--accent)}.hwtri .q-here{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--sheet);background:var(--accent);padding:1px 7px;border-radius:3px;position:relative;top:-2px}@media print{.hwtri{break-inside:avoid}}</style><nav class="hwtri" aria-label="The Hardware Trilogy"><div class="q-head">The Hardware Trilogy</div><ol><li><span class="q-n">I</span><a class="q-t" href="https://rohanshiloh.github.io/kernel-bypass-primer/">Below the Wire</a><span class="q-p">The Wire</span></li><li><span class="q-n">II</span><a class="q-t" href="https://rohanshiloh.github.io/close-to-the-metal/">Close to the Metal</a><span class="q-p">The Metal</span></li><li class="cur" aria-current="page"><span class="q-n">III</span><span class="q-t">General-Purpose GPU Compute from q/KDB+</span><span class="q-p">The Card</span><span class="q-here">this page</span></li></ol></nav></div>
   <div class="meta">KDB-X Community Edition · macOS<br>Runpod pod · RTX 4090 → A100<br>~/Code/cuda-q<br>CUDA · FP64 · Philox<br><button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Theme: auto</button></div>
 </header>
 
